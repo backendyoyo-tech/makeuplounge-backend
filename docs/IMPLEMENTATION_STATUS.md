@@ -1,6 +1,6 @@
 # Implementation status
 
-The owner approved the platform architecture and Prisma on 2026-12-21. The shared public appointment enquiry flow is approved and implemented in the workspace. First-release scope for other business workflows remains pending.
+The owner approved the platform architecture and Prisma on 2026-12-21. The shared appointment enquiry flow and the Our Services catalogue are approved and implemented. First-release scope for other business workflows remains pending.
 
 ## Initial workspace inspection
 
@@ -16,10 +16,11 @@ The owner approved the platform architecture and Prisma on 2026-12-21. The share
 | Module boundaries and dependency map | Drafted. Awaiting scope and launch priority. |
 | Platform architecture and ORM | Approved. Node.js 24, strict TypeScript, Express 5, Prisma 7.10.1, and PostgreSQL. |
 | Foundation source | Implemented validated environment settings, request correlation and logging, centralized errors, Helmet, CORS, rate limiting, health probes, OpenAPI/Swagger, and graceful shutdown handling. |
-| Database | Migrations create the `makeuplounge` schema and appointment enquiry table. Migration, runtime, and reviewer roles were exercised separately against PostgreSQL 18.3. |
-| CI | GitHub Actions provisions distinct runtime and enquiry reviewer logins for integration tests. Hosted verification for the enquiry changes is pending. |
+| Database | Migrations create the `makeuplounge` schema, appointment enquiry table, and service catalogue. Migration, runtime, reviewer, and catalogue editor roles were exercised separately against PostgreSQL 18.3. |
+| CI | GitHub Actions provisions separate runtime, reviewer, and catalogue editor logins for integration tests. Hosted verification for the catalogue revision is pending. |
 | Identity, access, and audit | Design pending login provider, first clients and identity scope, recovery channel, and administrative permissions. |
 | Appointment enquiries | Implemented one intake endpoint and a read-only staff review command. The endpoint captures page and optional service attribution. Production access and retention decisions are pending. |
+| Our Services catalogue | Implemented published listings with optional prices, editor command, and enquiry linkage. Actual approved catalogue entries and prices are pending. |
 | Other business modules | Pending owner-confirmed workflows and first-release scope. |
 | Production readiness | Pending hosting, security and performance verification, backup recovery, and release approval. |
 
@@ -38,3 +39,9 @@ See [local setup](../README.md) and [foundation exit criteria](DEVELOPMENT_ROADM
 - Prisma validation, TypeScript checking, and the compiled build passed. Vitest and Supertest passed 26 configuration and HTTP tests and 4 PostgreSQL integration tests on PostgreSQL 18.3.
 - Fresh installation, repeat deployment, and upgrade from the foundation migration passed. Concurrent intentional retries returned one receipt and one stored record. A changed request with the same key returned a conflict.
 - The compiled API accepted an enquiry and retained its page and service. The compiled reviewer command returned the same record using a separate read-only login. The runtime role was denied a direct query of customer email.
+
+## Executed catalogue checks
+
+- Prisma validation, TypeScript checking, and the compiled build passed. The local test suite passed 34 configuration and HTTP tests and 6 PostgreSQL integration tests on PostgreSQL 18.3.
+- Verified publication filtering, optional and zero prices, text search, pagination, a selected service reaching the reviewer, and successful retries after unpublishing. Runtime credentials were denied catalogue edits.
+- The catalogue editor, API listing, enquiry submission, and reviewer command passed a compiled smoke test. Fresh migration, repeat deployment, and upgrade from the enquiry-only schema passed. The upgrade preserved an existing enquiry's captured service slug.

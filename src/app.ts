@@ -9,6 +9,8 @@ import type { Environment } from "./config/environment.js";
 import { errorHandler } from "./middlewares/errors.js";
 import { createRateLimiter } from "./middlewares/rate-limiting.js";
 import { requestLogging } from "./middlewares/request-logging.js";
+import { catalogueRoutes } from "./modules/catalogue/routes.js";
+import type { ListPublicServices } from "./modules/catalogue/service.js";
 import { enquiryRoutes } from "./modules/enquiries/routes.js";
 import type { SubmitEnquiry } from "./modules/enquiries/service.js";
 import { healthRoutes } from "./modules/health/routes.js";
@@ -18,9 +20,10 @@ interface AppDependencies {
   logger: Logger;
   checkReadiness: () => Promise<boolean>;
   submitEnquiry: SubmitEnquiry;
+  listServices: ListPublicServices;
 }
 
-export function createApp({ config, logger, checkReadiness, submitEnquiry }: AppDependencies) {
+export function createApp({ config, logger, checkReadiness, submitEnquiry, listServices }: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY.length > 0 ? config.TRUST_PROXY : false);
@@ -42,6 +45,7 @@ export function createApp({ config, logger, checkReadiness, submitEnquiry }: App
 
   app.use("/health", healthRoutes(checkReadiness));
   app.use(createRateLimiter(config.RATE_LIMIT_WINDOW_MS, config.RATE_LIMIT_MAX_REQUESTS, "general"));
+  app.use("/api/v1/services", catalogueRoutes(listServices));
   app.use("/api/v1/appointment-enquiries", enquiryRoutes(
     submitEnquiry,
     createRateLimiter(

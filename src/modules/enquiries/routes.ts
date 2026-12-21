@@ -34,6 +34,10 @@ export function enquiryRoutes(submitEnquiry: SubmitEnquiry, limitSubmissions: Re
       sendProblem(response, 409, "enquiry_submission_conflict", "This submission key already identifies a different enquiry.");
       return;
     }
+    if (result.outcome === "service_unavailable") {
+      sendProblem(response, 422, "service_unavailable", "The selected service is currently unavailable in the catalogue.");
+      return;
+    }
 
     response
       .status(result.outcome === "created" ? 201 : 200)

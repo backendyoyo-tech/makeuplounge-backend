@@ -3,6 +3,8 @@ import { createApp } from "./app.js";
 import { createLogger } from "./common/logger.js";
 import { EnvironmentError, loadEnvironment } from "./config/environment.js";
 import { createDatabase } from "./database/client.js";
+import { createCatalogueRepository } from "./modules/catalogue/repository.js";
+import { createListPublicServices } from "./modules/catalogue/service.js";
 import { createEnquiryRepository } from "./modules/enquiries/repository.js";
 import { createSubmitEnquiry } from "./modules/enquiries/service.js";
 
@@ -10,12 +12,14 @@ function main(): void {
   const config = loadEnvironment();
   const logger = createLogger(config.LOG_LEVEL);
   const database = createDatabase(config, logger);
+  const catalogue = createCatalogueRepository(database.client);
   let stopping = false;
 
   const app = createApp({
     config,
     logger,
-    submitEnquiry: createSubmitEnquiry(createEnquiryRepository(database.client)),
+    listServices: createListPublicServices(catalogue),
+    submitEnquiry: createSubmitEnquiry(createEnquiryRepository(database.client), catalogue.findPublishedId),
     checkReadiness: async () => {
       if (stopping) {
         return false;

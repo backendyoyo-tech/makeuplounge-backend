@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createLogger } from "../src/common/logger.js";
 import { loadEnvironment } from "../src/config/environment.js";
+import type { ListPublicServices } from "../src/modules/catalogue/service.js";
 import { enquirySourcePages } from "../src/modules/enquiries/schema.js";
 import type { SubmitEnquiry } from "../src/modules/enquiries/service.js";
 
@@ -14,6 +15,7 @@ function appForTest(
   overrides: NodeJS.ProcessEnv = {},
   checkReadiness = async () => true,
   submitEnquiry: SubmitEnquiry = async () => { throw new Error("Unexpected enquiry submission"); },
+  listServices: ListPublicServices = async () => { throw new Error("Unexpected catalogue query"); },
 ) {
   return createApp({
     config: loadEnvironment({
@@ -24,6 +26,7 @@ function appForTest(
     logger: createLogger("silent"),
     checkReadiness,
     submitEnquiry,
+    listServices,
   });
 }
 
@@ -98,6 +101,7 @@ describe("foundation HTTP endpoints", () => {
     expect(specification.body.openapi).toBe("3.1.0");
     expect(specification.body.paths["/health/ready"].get.responses).toHaveProperty("503");
     expect(specification.body.paths[endpoint].post.responses).toHaveProperty("201");
+    expect(specification.body.paths["/api/v1/services"].get.responses).toHaveProperty("200");
     const ui = await request(on).get("/docs/").expect(200);
     expect(ui.text).toContain("Swagger UI");
     const init = await request(on).get("/docs/swagger-ui-init.js").expect(200);
@@ -183,4 +187,37 @@ describe("public appointment enquiries", () => {
     await request(app).get(endpoint).expect(404);
     expect(save).toHaveBeenCalledOnce();
   });
+
+  it("returns an actionable response when a selected service is unavailable", async () => {
+    const save = vi.fn<SubmitEnquiry>().mockResolvedValue({ outcome: "service_unavailable" });
+    const response = await request(appForTest({}, undefined, save)).post(endpoint)
+      .set("Idempotency-Key", randomUUID())
+      .send({ ...contact, serviceSlug: "unavailable-look" })
+      .expect(422);
+    expect(response.body.code).toBe("service_unavailable");
+  });
+});
+
+describe("public service catalogue", () => {
+  it("serves the catalogue using validated pagination and search inputs", async () => {
+    const result = {
+      data: [{ slug: "occasion-makeup", name: "Occasion Makeup", description: "Makeup for special occasions." }],
+      page: { nextCursor: null },
+    };
+    const list = vi.fn<ListPublicServices>().mockResolvedValue(result);
+    const app = appForTest({}, undefined, undefined, list);
+    await request(app).get("/api/v1/services?after=bridal-makeup&limit=5&q=Occasion").expect(200, result);
+    expect(list).toHaveBeenCalledWith({ after: "bridal-makeup", limit: 5, q: "Occasion" });
+    await request(app).get("/api/v1/services").expect(200, result);
+    expect(list).toHaveBeenLastCalledWith({ limit: 24 });
+  });
+
+  it.each(["limit=0", "limit=101", "limit=1&limit=2", "after=Invalid%20Slug", "q=", "published=false"])(
+    "rejects unsupported catalogue input %s",
+    async (query) => {
+      const list = vi.fn<ListPublicServices>();
+      await request(appForTest({}, undefined, undefined, list)).get("/api/v1/services?" + query).expect(400);
+      expect(list).not.toHaveBeenCalled();
+    },
+  );
 });

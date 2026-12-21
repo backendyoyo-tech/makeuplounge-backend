@@ -23,7 +23,7 @@ The [six-page website brief](BUSINESS_REQUIREMENTS.md#public-website-brief) give
 
 | Capability | Dependency and scope to confirm |
 | --- | --- |
-| Public service catalogue | Read published descriptions and prices approved for display from the authoritative catalogue. Confirm whether the catalogue is managed by this backend or linked to another source. |
+| Public service catalogue | The backend stores approved service descriptions and optional public prices. Public reads return published entries. Our Services passes the selected entry's slug into the shared enquiry form. |
 | Artist profiles and portfolio | Publish approved artist information and client media. Shared service and portfolio items can support the Home, Bridal & Groom, and Gallery pages. Confirm the editorial owner, approval workflow, and how public media is removed when permission changes. |
 | Contact and brand content | Use the approved Hair Rap by YOYO association, address, location, and contact details. Identify the source of this content and of the Instagram preview before adding storage or a provider integration. |
 | Appointment enquiries | One approved intake flow stores name, contact details, originating page, and the available service slug. The internal reviewer reads enquiries for manual confirmation. A future confirmed appointment would belong to the scheduling module. |
@@ -32,9 +32,15 @@ Public reads return approved content fields. Staff profile records, unpublished 
 
 ## Appointment enquiries
 
-- The enquiry module owns customer-submitted contact details, page and service attribution, and the receipt. The service slug is supplied by the website. Its relationship to a future catalogue is pending catalogue design.
+- The enquiry module owns customer-submitted contact details, page and service attribution, and the receipt. The service slug is supplied by the website from a published catalogue entry. Existing enquiries retain earlier captured slugs.
 - The public API offers submission. The internal review command lists enquiries newest first with pagination, using a separate read-only PostgreSQL credential. Team members contact the customer through their existing process.
 - Integration coverage verifies that a single submission key produces one record even for concurrent retries, while an enquiry intentionally submitted with a different key gets a separate receipt.
+
+## Service catalogue
+
+- Operators use a dedicated editor credential to update a service by slug and control publication. Missing price data is stored as null and omitted from public results.
+- The public endpoint lists published services, supports a stable cursor and text search, and returns the slug used by all public enquiry CTAs with a selected service.
+- The enquiry service resolves the selected slug to a published service at submission. When a service is unpublished, earlier enquiries remain linked and accepted retries still return their original receipts.
 
 ## Integration between modules
 

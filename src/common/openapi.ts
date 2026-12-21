@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { servicePriceSchema, serviceSlugSchema } from "../modules/catalogue/schema.js";
 import { enquirySchema } from "../modules/enquiries/schema.js";
 
 const requestIdHeader = {
@@ -92,15 +93,61 @@ export const openApiDocument = {
           "409": problemResponse("The submission key already identifies a different enquiry."),
           "413": problemResponse("The request body exceeds 16 KB."),
           "415": problemResponse("Expected uncompressed JSON with a supported charset."),
-          "422": problemResponse("Enquiry validation failed."),
+          "422": problemResponse("Enquiry validation failed or the selected service is unavailable."),
           "429": problemResponse("Submission rate limit reached."),
           "500": problemResponse("The enquiry could not be recorded."),
+        },
+      },
+    },
+    "/api/v1/services": {
+      get: {
+        operationId: "listPublishedServices",
+        summary: "List published services for Our Services",
+        parameters: [
+          { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 100, default: 24 } },
+          { in: "query", name: "after", description: "The previous page's nextCursor.", schema: z.toJSONSchema(serviceSlugSchema) },
+          { in: "query", name: "q", description: "Literal, case-insensitive search across names and descriptions.", schema: { type: "string", minLength: 1, maxLength: 100 } },
+        ],
+        responses: {
+          "200": {
+            description: "Published services sorted by slug. Price is included when present.",
+            headers: { "X-Request-Id": requestIdHeader },
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ServiceCataloguePage" } },
+            },
+          },
+          "400": problemResponse("Invalid pagination or search parameters."),
+          "429": problemResponse("Request rate limit reached."),
+          "500": problemResponse("The catalogue could not be loaded."),
         },
       },
     },
   },
   components: {
     schemas: {
+      CatalogueService: {
+        type: "object",
+        required: ["slug", "name", "description"],
+        additionalProperties: false,
+        properties: {
+          slug: z.toJSONSchema(serviceSlugSchema),
+          name: { type: "string", maxLength: 120 },
+          description: { type: "string", maxLength: 2000 },
+          price: z.toJSONSchema(servicePriceSchema),
+        },
+      },
+      ServiceCataloguePage: {
+        type: "object",
+        required: ["data", "page"],
+        properties: {
+          data: { type: "array", items: { $ref: "#/components/schemas/CatalogueService" } },
+          page: {
+            type: "object",
+            required: ["nextCursor"],
+            properties: { nextCursor: { type: ["string", "null"] } },
+          },
+        },
+      },
       EnquirySubmission: {
         ...z.toJSONSchema(enquirySchema, { io: "input" }),
         anyOf: [{ required: ["email"] }, { required: ["phone"] }],

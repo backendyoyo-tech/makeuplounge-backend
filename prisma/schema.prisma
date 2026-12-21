@@ -18,10 +18,30 @@ model AppointmentEnquiry {
   phone              String?  @db.VarChar(40)
   sourcePage         String   @map("source_page") @db.VarChar(32)
   serviceSlug        String?  @map("service_slug") @db.VarChar(100)
+  serviceId          String?  @map("service_id") @db.Uuid
+  service            CatalogueService? @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_enquiries_service_id_fkey")
   message            String?  @db.VarChar(2000)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "appointment_enquiries_created_at_id_idx")
+  @@index([serviceId], map: "appointment_enquiries_service_id_idx")
   @@map("appointment_enquiries")
+  @@schema("makeuplounge")
+}
+
+model CatalogueService {
+  id            String    @id @db.Uuid
+  slug          String    @unique(map: "catalogue_services_slug_key") @db.VarChar(100)
+  name          String    @db.VarChar(120)
+  description   String    @db.VarChar(2000)
+  priceAmount   Decimal?  @map("price_amount") @db.Decimal(14, 4)
+  priceCurrency String?   @map("price_currency") @db.VarChar(3)
+  published     Boolean   @default(false)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  enquiries     AppointmentEnquiry[]
+
+  @@index([published, slug], map: "catalogue_services_published_slug_idx")
+  @@map("catalogue_services")
   @@schema("makeuplounge")
 }

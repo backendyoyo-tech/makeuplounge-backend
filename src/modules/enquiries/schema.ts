@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { serviceSlugSchema } from "../catalogue/schema.js";
 
 export const enquirySourcePages = [
   "home", "our-services", "bridal-groom", "our-artists", "gallery", "contact",
@@ -15,7 +16,7 @@ export const enquirySchema = z.strictObject({
     return digits.length >= 7 && digits.length <= 15;
   }).optional(),
   sourcePage: z.enum(enquirySourcePages),
-  serviceSlug: z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+  serviceSlug: serviceSlugSchema.optional(),
   message: z.string().trim().min(1).max(2000).regex(noNullCharacter).optional(),
 }).refine(
   (enquiry) => Boolean(enquiry.email || enquiry.phone),

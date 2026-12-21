@@ -5,6 +5,7 @@ type EnquiryRecord = {
   id: string;
   submissionKey: string;
   requestFingerprint: string;
+  serviceId: string | null;
 } & EnquiryInput;
 
 export function createEnquiryRepository(client: Pick<PrismaClient, "appointmentEnquiry">) {
@@ -39,6 +40,7 @@ export function createEnquiryRepository(client: Pick<PrismaClient, "appointmentE
           phone: true,
           sourcePage: true,
           serviceSlug: true,
+          service: { select: { name: true } },
           message: true,
           createdAt: true,
         },

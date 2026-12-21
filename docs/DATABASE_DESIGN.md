@@ -1,12 +1,18 @@
 # PostgreSQL design proposal
 
-The foundation migration creates the `makeuplounge` namespace. The appointment enquiry migration adds the first application table. Migration, runtime, and enquiry reviewer roles are separate. Identity and other business designs below remain proposals.
+The migrations create the `makeuplounge` namespace, the enquiry table, and the service catalogue. The migration, runtime, enquiry reviewer, and catalogue editor roles are separate. Identity and other business designs below remain proposals.
 
 ## Appointment enquiries
 
-The enquiry module owns `makeuplounge.appointment_enquiries`. It stores a UUID receipt ID, required name and originating page, at least one contact method, optional service slug and message, and a database-set creation timestamp. PostgreSQL checks contact presence and accepted source pages. The service slug captures attribution until an approved service catalogue exists.
+The enquiry module owns `makeuplounge.appointment_enquiries`. It stores a UUID receipt ID, required name and originating page, at least one contact method, optional service slug and message, and a database-set creation timestamp. PostgreSQL checks contact presence and accepted source pages. New service enquiries also store a foreign key to the selected catalogue service. Existing enquiry rows retain their captured slug and a null service reference.
 
 A unique submission key and stored request fingerprint allow one receipt per submission, even if two requests race. The API runtime role can insert and select only the receipt fields used for retries. The reviewer role can read enquiry details for customer follow-up. The `(created_at, id)` index supports ordered review. See the [operator role grants](../README.md#run-locally).
+
+## Service catalogue
+
+The catalogue module owns `makeuplounge.catalogue_services`. Each row has a UUID, a unique slug, a name, a description, a publication flag, and creation and update timestamps. Price amount and currency are optional as a pair. PostgreSQL stores prices in `numeric(14,4)`, and the API formats them as decimal strings. A check constraint rejects incomplete, negative, or invalid prices. The `(published, slug)` index supports the public list and its cursor. [PostgreSQL numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html)
+
+Service enquiries retain the supplied slug for attribution and use the UUID foreign key for the live relationship. The editor can update details or unpublish a service while keeping the identifier and enquiry history intact. Use the [catalogue editor command](../README.md#manage-the-service-catalogue) to maintain real records.
 
 ## Identity and access ERD
 

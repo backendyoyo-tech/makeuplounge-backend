@@ -31,9 +31,11 @@ jobs:
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           runtime_password="$(openssl rand -hex 24)"
           reviewer_password="$(openssl rand -hex 24)"
+          catalogue_password="$(openssl rand -hex 24)"
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$runtime_password"
           echo "::add-mask::$reviewer_password"
+          echo "::add-mask::$catalogue_password"
 
           database_container="$(docker run --detach \
             --publish 127.0.0.1::5432 \
@@ -55,17 +57,25 @@ jobs:
           npm run db:status
 
           docker exec -i "$database_container" psql -U postgres -d makeuplounge_test \
-            -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" -v reviewer_password="$reviewer_password" <<'SQL'
+            -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" \
+            -v reviewer_password="$reviewer_password" -v catalogue_password="$catalogue_password" <<'SQL'
           CREATE ROLE makeuplounge_runtime LOGIN PASSWORD :'runtime_password';
           CREATE ROLE makeuplounge_enquiry_reviewer LOGIN PASSWORD :'reviewer_password';
+          CREATE ROLE makeuplounge_catalogue_editor LOGIN PASSWORD :'catalogue_password';
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_runtime;
           GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
             ON makeuplounge.appointment_enquiries TO makeuplounge_runtime;
+          GRANT SELECT ON makeuplounge.catalogue_services TO makeuplounge_runtime;
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_enquiry_reviewer;
-          GRANT SELECT (id, name, email, phone, source_page, service_slug, message, created_at)
+          GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, message, created_at)
             ON makeuplounge.appointment_enquiries TO makeuplounge_enquiry_reviewer;
+          GRANT SELECT (id, name) ON makeuplounge.catalogue_services TO makeuplounge_enquiry_reviewer;
+          GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_catalogue_editor;
+          GRANT SELECT, INSERT, UPDATE (name, description, price_amount, price_currency, published, updated_at)
+            ON makeuplounge.catalogue_services TO makeuplounge_catalogue_editor;
           SQL
 
           export TEST_DATABASE_URL="postgresql://makeuplounge_runtime:$runtime_password@$address/makeuplounge_test"
           export TEST_ENQUIRY_REVIEW_DATABASE_URL="postgresql://makeuplounge_enquiry_reviewer:$reviewer_password@$address/makeuplounge_test"
+          export TEST_CATALOGUE_WRITE_DATABASE_URL="postgresql://makeuplounge_catalogue_editor:$catalogue_password@$address/makeuplounge_test"
           npm run test:integration

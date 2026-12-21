@@ -10,6 +10,7 @@ Status: Discovery draft for owner review
 - The project brief identifies ten discovery areas. Specific services, roles, transactions, launch features, and integrations remain open. The initial workspace contained no business documentation or code.
 - The owner supplied the six-page public website brief below. It informs public content and appointment workflows. The first-release order and the system responsible for each content area are pending.
 - The owner approved one appointment enquiry flow across all six pages. When a customer submits an enquiry, the team contacts them to confirm. Each enquiry records the originating page and the applicable service when supplied.
+- The owner approved the Our Services catalogue backend. It publishes approved service names and descriptions, includes pricing where available, and passes the selected service into the shared enquiry flow.
 
 ## Public website brief
 
@@ -28,7 +29,7 @@ Status: Discovery draft for owner review
 2. The backend records the enquiry with its attribution and returns a receipt ID. The receipt acknowledges submission. Availability and appointment confirmation are handled by the team after contact.
 3. Authorized team members review contact details and follow up. The initial backend provides a read-only operator command. Agree on reviewer access and enquiry retention before exposing the form in production.
 
-See [appointment enquiry API](API_DOCUMENTATION.md#appointment-enquiry) for the request contract. Confirm which system owns each public content area, the authoritative service catalogue and price visibility, public artist profiles, approved portfolio assets, Instagram preview, and brand and contact details.
+See the [appointment enquiry API](API_DOCUMENTATION.md#appointment-enquiry) and [service catalogue API](API_DOCUMENTATION.md#service-catalogue) for the contracts. The catalogue editor can enter approved service records and prices when available. Confirm ownership and content for public artist profiles, approved portfolio assets, Instagram preview, and brand and contact details.
 
 ## Working assumptions to validate
 
