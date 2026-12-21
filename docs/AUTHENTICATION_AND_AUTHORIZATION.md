@@ -1,0 +1,25 @@
+# Authentication and authorization proposal
+
+## Identity decision
+
+Confirm which users and clients need access, whether the business already uses an identity provider, and whether the future browser client shares a site with the API. For a staff browser application, propose server-side sessions backed by PostgreSQL with an opaque cookie. They fit immediate revocation and server-side permission checks. If a suitable organization identity provider exists, evaluate OIDC for login and provider-managed recovery and MFA. If native apps or partner clients are in scope, design an approved bearer flow with a separate audience and token lifecycle before adding it.
+
+## Session and credential lifecycle
+
+- Provision the first administrator using a documented, operator-only, transactional command or identity-provider assignment with explicit approval. Record the actor and result. Confirm onboarding authority, privileged MFA, administrator recovery, and which identities can self-register before opening endpoints.
+- For local auth, hash passwords with Argon2id through a maintained library, benchmark the selected cost, and validate passwords against the approved password policy. Use generic login errors and apply rate limits per source and normalized account identifier, with trusted proxy configuration and shared enforcement across replicas. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- Generate opaque session identifiers with a cryptographically secure random generator and store only their verifier digests. Send the cookie with Secure, HttpOnly, a host-only scope, and a SameSite setting chosen for the approved deployment. Use CSRF protection on cookie-authenticated state-changing requests and on browser login where applicable. Enforce idle and absolute expiry, rotate sessions on authentication or privilege-elevation events, and revoke the session on logout while clearing the cookie. [OWASP session management guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- If local reset is approved, return a uniform response for reset requests, apply throttles, and use a verified out-of-band delivery channel with a configured destination origin. Use a random, short-lived single-use verifier and store only its digest. In one transaction, verify and consume the token, update the password, invalidate outstanding reset credentials, revoke existing sessions, and record the audit event. Send notifications after commit and record delivery failure without exposing personal or credential data. [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+- Reject inactive accounts and revoked or expired sessions on each authenticated request. Serialize account-security mutations on the account row so login, disablement, and resets cannot leave sessions authorized against stale credentials. Document the approval and recovery path for each account status and define session lifetimes before release.
+
+## Permission enforcement
+
+Assign named permissions to roles. Super Admin, Admin, Manager, and Employee remain role candidates. Approve an access matrix for each operation including role, action, allowed records or locations, field visibility, and approval limits. Derive effective permissions using persisted assignments and verify object or location scope whenever applicable, including in list and export queries. Deny by default and check each operation server-side. Validate permissions in the service transaction for privileged changes where consistency with a concurrent access change matters. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+
+Access grants and account status changes require a named permission and scope. Confirm who may grant equal or higher privileges and how the last authorized administrator can be recovered. Service and integration principals receive purpose-specific access if introduced.
+
+## Audit and verification
+
+Audit login outcomes, resets, session revocation, account status changes, role and permission changes, and approved sensitive business actions. Record event type, time, actor when known, target when appropriate, outcome, and request correlation ID. Persist the audit event with committed sensitive state changes. Give the application append access to audit data and use restricted access for reading and retention. Redact credentials, cookies, authorization headers, and sensitive request bodies from logs, responses, and monitoring exports. Review audit data minimization and retention with the owner.
+
+Verify the approved design with API and PostgreSQL tests for valid and invalid login, loss of access after logout or account disablement, concurrent reset consumption, reset expiry, CSRF, role changes, forbidden cross-scope access, retry protection, and security changes that roll back with their audit writes. Review actual client and ingress configuration during staging verification.
