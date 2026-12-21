@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { enquirySchema } from "../modules/enquiries/schema.js";
+
 const requestIdHeader = {
   description: "Server-generated request correlation identifier.",
   schema: { type: "string", format: "uuid" },
@@ -25,6 +28,14 @@ const healthResponse = (description: string, status: "ok" | "unavailable") => ({
         properties: { status: { const: status } },
       },
     },
+  },
+});
+
+const enquiryResponse = (description: string) => ({
+  description,
+  headers: { "X-Request-Id": requestIdHeader },
+  content: {
+    "application/json": { schema: { $ref: "#/components/schemas/EnquiryReceipt" } },
   },
 });
 
@@ -56,9 +67,57 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/v1/appointment-enquiries": {
+      post: {
+        operationId: "submitAppointmentEnquiry",
+        summary: "Submit an appointment enquiry for staff follow-up",
+        description: "Use this operation from every public page. Reuse the key for retries of one submission.",
+        parameters: [{
+          in: "header",
+          name: "Idempotency-Key",
+          required: true,
+          description: "A version 4 UUID generated for this submission.",
+          schema: { type: "string", format: "uuid" },
+        }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/EnquirySubmission" } },
+          },
+        },
+        responses: {
+          "200": enquiryResponse("Previously accepted submission."),
+          "201": enquiryResponse("Enquiry received for follow-up."),
+          "400": problemResponse("Invalid JSON or missing or invalid submission key."),
+          "409": problemResponse("The submission key already identifies a different enquiry."),
+          "413": problemResponse("The request body exceeds 16 KB."),
+          "415": problemResponse("Expected uncompressed JSON with a supported charset."),
+          "422": problemResponse("Enquiry validation failed."),
+          "429": problemResponse("Submission rate limit reached."),
+          "500": problemResponse("The enquiry could not be recorded."),
+        },
+      },
+    },
   },
   components: {
     schemas: {
+      EnquirySubmission: {
+        ...z.toJSONSchema(enquirySchema, { io: "input" }),
+        anyOf: [{ required: ["email"] }, { required: ["phone"] }],
+      },
+      EnquiryReceipt: {
+        type: "object",
+        required: ["data"],
+        additionalProperties: false,
+        properties: {
+          data: {
+            type: "object",
+            required: ["id"],
+            additionalProperties: false,
+            properties: { id: { type: "string", format: "uuid" } },
+          },
+        },
+      },
       Problem: {
         type: "object",
         required: ["type", "title", "status", "code", "detail", "requestId"],

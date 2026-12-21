@@ -1,6 +1,12 @@
 # PostgreSQL design proposal
 
-The applied foundation migration creates the `makeuplounge` namespace without application tables. Migration and runtime roles are separate. The logical schema below remains a proposal. Create identity tables once the identity design is approved, and add business tables with the approved release slices.
+The foundation migration creates the `makeuplounge` namespace. The appointment enquiry migration adds the first application table. Migration, runtime, and enquiry reviewer roles are separate. Identity and other business designs below remain proposals.
+
+## Appointment enquiries
+
+The enquiry module owns `makeuplounge.appointment_enquiries`. It stores a UUID receipt ID, required name and originating page, at least one contact method, optional service slug and message, and a database-set creation timestamp. PostgreSQL checks contact presence and accepted source pages. The service slug captures attribution until an approved service catalogue exists.
+
+A unique submission key and stored request fingerprint allow one receipt per submission, even if two requests race. The API runtime role can insert and select only the receipt fields used for retries. The reviewer role can read enquiry details for customer follow-up. The `(created_at, id)` index supports ordered review. See the [operator role grants](../README.md#run-locally).
 
 ## Identity and access ERD
 

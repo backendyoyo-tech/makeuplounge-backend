@@ -3,6 +3,8 @@ import { createApp } from "./app.js";
 import { createLogger } from "./common/logger.js";
 import { EnvironmentError, loadEnvironment } from "./config/environment.js";
 import { createDatabase } from "./database/client.js";
+import { createEnquiryRepository } from "./modules/enquiries/repository.js";
+import { createSubmitEnquiry } from "./modules/enquiries/service.js";
 
 function main(): void {
   const config = loadEnvironment();
@@ -13,6 +15,7 @@ function main(): void {
   const app = createApp({
     config,
     logger,
+    submitEnquiry: createSubmitEnquiry(createEnquiryRepository(database.client)),
     checkReadiness: async () => {
       if (stopping) {
         return false;

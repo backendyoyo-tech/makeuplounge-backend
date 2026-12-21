@@ -1,6 +1,6 @@
 # REST API conventions and proposed foundation endpoints
 
-The health endpoints and opt-in documentation routes are implemented. The [OpenAPI source](../src/common/openapi.ts) defines the current health contract. The conventions below apply when application modules are approved.
+The health endpoints, opt-in documentation routes, and public appointment enquiry intake are implemented. The [OpenAPI source](../src/common/openapi.ts) defines the current contract.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -8,8 +8,26 @@ The health endpoints and opt-in documentation routes are implemented. The [OpenA
 | `GET /health/ready` | Return `200` when PostgreSQL is reachable and the runtime role can use the migrated schema, or `503` when unready. |
 | `GET /openapi.json` | Serve the OpenAPI document when `ENABLE_API_DOCS=true`. |
 | `GET /docs/` | Serve Swagger UI when `ENABLE_API_DOCS=true`. Restrict production exposure at the ingress if enabled. |
+| `POST /api/v1/appointment-enquiries` | Receive an enquiry from any public page for staff follow-up. |
 
 Use `/api/v1` for application REST resources. Use plural nouns for collections and HTTP method semantics for reads and writes. Document domain actions and state changes explicitly once the workflow is approved. The identity route contract depends on client and identity-provider approval. Probe responses expose minimal status.
+
+## Appointment enquiry
+
+Send an uncompressed JSON body of up to 16 KB and a random version 4 UUID in the `Idempotency-Key` header. Use the same key and payload to retry one submission and generate a fresh key for a new submission.
+
+| Field | Use |
+| --- | --- |
+| `name` | Required customer name, up to 100 characters. |
+| `email` | Email address for follow-up, up to 254 characters. Supply this, a phone number, or both. |
+| `phone` | Phone number for follow-up, up to 40 characters and 7–15 digits with optional common formatting. |
+| `sourcePage` | Required page identifier. Use `home`, `our-services`, `bridal-groom`, `our-artists`, `gallery`, or `contact`. |
+| `serviceSlug` | Optional lowercase, hyphen-separated service identifier, up to 100 characters. Omit it on a general enquiry. This records the originating service supplied by the website. |
+| `message` | Optional customer message, up to 2,000 characters. |
+
+The response is `201 Created` with `{ "data": { "id": "<uuid>" } }`. A retry of the same submission returns the same receipt with `200 OK`. Reusing the submission key with different enquiry details returns `409 Conflict`. Both responses acknowledge receipt for staff follow-up. The endpoint also returns `400` for invalid JSON or a missing or invalid key, `413` for oversized bodies, `415` for unsupported content type or encoding, `422` for invalid fields, and `429` when rate limited.
+
+Enquiry review is an internal operator function described in the [local setup](../README.md#review-enquiries). Contact details are omitted from the API receipt.
 
 ## Request and response policy
 

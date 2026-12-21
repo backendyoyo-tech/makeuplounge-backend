@@ -30,8 +30,10 @@ jobs:
           set -euo pipefail
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           runtime_password="$(openssl rand -hex 24)"
+          reviewer_password="$(openssl rand -hex 24)"
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$runtime_password"
+          echo "::add-mask::$reviewer_password"
 
           database_container="$(docker run --detach \
             --publish 127.0.0.1::5432 \
@@ -53,10 +55,17 @@ jobs:
           npm run db:status
 
           docker exec -i "$database_container" psql -U postgres -d makeuplounge_test \
-            -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" <<'SQL'
+            -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" -v reviewer_password="$reviewer_password" <<'SQL'
           CREATE ROLE makeuplounge_runtime LOGIN PASSWORD :'runtime_password';
+          CREATE ROLE makeuplounge_enquiry_reviewer LOGIN PASSWORD :'reviewer_password';
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_runtime;
+          GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
+            ON makeuplounge.appointment_enquiries TO makeuplounge_runtime;
+          GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_enquiry_reviewer;
+          GRANT SELECT (id, name, email, phone, source_page, service_slug, message, created_at)
+            ON makeuplounge.appointment_enquiries TO makeuplounge_enquiry_reviewer;
           SQL
 
           export TEST_DATABASE_URL="postgresql://makeuplounge_runtime:$runtime_password@$address/makeuplounge_test"
+          export TEST_ENQUIRY_REVIEW_DATABASE_URL="postgresql://makeuplounge_enquiry_reviewer:$reviewer_password@$address/makeuplounge_test"
           npm run test:integration

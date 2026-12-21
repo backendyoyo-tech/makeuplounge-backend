@@ -1,6 +1,6 @@
 # Implementation status
 
-The owner approved the platform architecture and Prisma on 2026-12-21 and authorized Phase 2. First-release business scope and workflows are pending owner confirmation.
+The owner approved the platform architecture and Prisma on 2026-12-21. The shared public appointment enquiry flow is approved and implemented in the workspace. First-release scope for other business workflows remains pending.
 
 ## Initial workspace inspection
 
@@ -12,14 +12,15 @@ The owner approved the platform architecture and Prisma on 2026-12-21 and author
 
 | Deliverable | State |
 | --- | --- |
-| Business requirements and discovery plan | Drafted. Awaiting workflow evidence and owner answers. |
+| Business requirements and discovery plan | The six-page public website brief and shared appointment enquiry flow are confirmed. Public content ownership and other operational workflows are pending. |
 | Module boundaries and dependency map | Drafted. Awaiting scope and launch priority. |
 | Platform architecture and ORM | Approved. Node.js 24, strict TypeScript, Express 5, Prisma 7.10.1, and PostgreSQL. |
 | Foundation source | Implemented validated environment settings, request correlation and logging, centralized errors, Helmet, CORS, rate limiting, health probes, OpenAPI/Swagger, and graceful shutdown handling. |
-| Database | Initial migration creates the `makeuplounge` schema. Migration and runtime roles were exercised separately against PostgreSQL 18.3. |
-| CI | GitHub Actions workflow added for build, tests, and migration checks. The hosted workflow has not been run. |
+| Database | Migrations create the `makeuplounge` schema and appointment enquiry table. Migration, runtime, and reviewer roles were exercised separately against PostgreSQL 18.3. |
+| CI | GitHub Actions provisions distinct runtime and enquiry reviewer logins for integration tests. Hosted verification for the enquiry changes is pending. |
 | Identity, access, and audit | Design pending login provider, first clients and identity scope, recovery channel, and administrative permissions. |
-| Business modules | Pending owner-confirmed workflows and first-release scope. |
+| Appointment enquiries | Implemented one intake endpoint and a read-only staff review command. The endpoint captures page and optional service attribution. Production access and retention decisions are pending. |
+| Other business modules | Pending owner-confirmed workflows and first-release scope. |
 | Production readiness | Pending hosting, security and performance verification, backup recovery, and release approval. |
 
 ## Executed foundation checks
@@ -31,3 +32,9 @@ The owner approved the platform architecture and Prisma on 2026-12-21 and author
 - npm audit reported zero vulnerabilities after a scoped update to the Prisma CLI's transitive Effect dependency.
 
 See [local setup](../README.md) and [foundation exit criteria](DEVELOPMENT_ROADMAP.md).
+
+## Executed enquiry checks
+
+- Prisma validation, TypeScript checking, and the compiled build passed. Vitest and Supertest passed 26 configuration and HTTP tests and 4 PostgreSQL integration tests on PostgreSQL 18.3.
+- Fresh installation, repeat deployment, and upgrade from the foundation migration passed. Concurrent intentional retries returned one receipt and one stored record. A changed request with the same key returned a conflict.
+- The compiled API accepted an enquiry and retained its page and service. The compiled reviewer command returned the same record using a separate read-only login. The runtime role was denied a direct query of customer email.

@@ -8,3 +8,20 @@ datasource db {
   provider = "postgresql"
   schemas  = ["makeuplounge"]
 }
+
+model AppointmentEnquiry {
+  id                 String   @id @db.Uuid
+  submissionKey      String   @unique(map: "appointment_enquiries_submission_key_key") @map("submission_key") @db.Uuid
+  requestFingerprint String   @map("request_fingerprint") @db.VarChar(64)
+  name               String   @db.VarChar(100)
+  email              String?  @db.VarChar(254)
+  phone              String?  @db.VarChar(40)
+  sourcePage         String   @map("source_page") @db.VarChar(32)
+  serviceSlug        String?  @map("service_slug") @db.VarChar(100)
+  message            String?  @db.VarChar(2000)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "appointment_enquiries_created_at_id_idx")
+  @@map("appointment_enquiries")
+  @@schema("makeuplounge")
+}

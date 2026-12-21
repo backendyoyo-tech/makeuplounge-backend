@@ -37,6 +37,7 @@ src/
   middlewares/           Request context, security and error handling
   modules/
     health/              Liveness and readiness
+    enquiries/           Public appointment enquiry submission and persistence
     auth/                Identity and session workflows, once approved
     access/              Roles and permissions, once approved
   integrations/          Approved external-service adapters
@@ -45,6 +46,8 @@ docs/                    Requirements, decisions and API contracts
 ```
 
 Create folders when they contain implementation. Within each approved feature, colocate routes, controllers, services, validation schemas and module-private types. Add repositories and module-level unit tests where the code warrants them. The database client and migration files follow the approved Prisma version's layout.
+
+The public client submits enquiries through one versioned API operation. Staff can review through an operator command using a separate read-only PostgreSQL login. Confirmation stays with the team, and public submission returns a receipt ID.
 
 ## Integration architecture
 

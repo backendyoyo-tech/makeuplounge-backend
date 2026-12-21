@@ -1,10 +1,20 @@
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createLogger } from "../src/common/logger.js";
 import { loadEnvironment } from "../src/config/environment.js";
+import { enquirySourcePages } from "../src/modules/enquiries/schema.js";
+import type { SubmitEnquiry } from "../src/modules/enquiries/service.js";
 
-function appForTest(overrides: NodeJS.ProcessEnv = {}, checkReadiness = async () => true) {
+const endpoint = "/api/v1/appointment-enquiries";
+const contact = { name: "Test Customer", email: "customer@example.com", sourcePage: "home" };
+
+function appForTest(
+  overrides: NodeJS.ProcessEnv = {},
+  checkReadiness = async () => true,
+  submitEnquiry: SubmitEnquiry = async () => { throw new Error("Unexpected enquiry submission"); },
+) {
   return createApp({
     config: loadEnvironment({
       NODE_ENV: "test",
@@ -13,6 +23,7 @@ function appForTest(overrides: NodeJS.ProcessEnv = {}, checkReadiness = async ()
     }),
     logger: createLogger("silent"),
     checkReadiness,
+    submitEnquiry,
   });
 }
 
@@ -86,6 +97,7 @@ describe("foundation HTTP endpoints", () => {
     const specification = await request(on).get("/openapi.json").expect(200);
     expect(specification.body.openapi).toBe("3.1.0");
     expect(specification.body.paths["/health/ready"].get.responses).toHaveProperty("503");
+    expect(specification.body.paths[endpoint].post.responses).toHaveProperty("201");
     const ui = await request(on).get("/docs/").expect(200);
     expect(ui.text).toContain("Swagger UI");
     const init = await request(on).get("/docs/swagger-ui-init.js").expect(200);
@@ -99,5 +111,76 @@ describe("foundation HTTP endpoints", () => {
     const limited = await request(app).get("/unknown").expect(429).expect("Retry-After", /\d+/);
     expect(limited.body.code).toBe("rate_limited");
     await request(app).get("/health/live").expect(200);
+  });
+});
+
+describe("public appointment enquiries", () => {
+  it.each(enquirySourcePages)("accepts an enquiry from %s through the same endpoint", async (sourcePage) => {
+    const id = randomUUID();
+    const key = randomUUID();
+    const save = vi.fn<SubmitEnquiry>().mockResolvedValue({ outcome: "created", id });
+    const payload = { ...contact, sourcePage, serviceSlug: "bridal-makeup" };
+    await request(appForTest({}, undefined, save)).post(endpoint)
+      .set("Idempotency-Key", key)
+      .send(payload)
+      .expect(201, { data: { id } });
+
+    expect(save).toHaveBeenCalledWith(payload, key);
+  });
+
+  it("allows a phone-only enquiry with no selected service", async () => {
+    const save = vi.fn<SubmitEnquiry>().mockResolvedValue({ outcome: "created", id: randomUUID() });
+    await request(appForTest({}, undefined, save)).post(endpoint)
+      .set("Idempotency-Key", randomUUID())
+      .send({ name: "Test Customer", phone: "+1 202 555 0100", sourcePage: "contact" })
+      .expect(201);
+  });
+
+  it.each([
+    { name: "Test Customer", sourcePage: "home" },
+    { ...contact, sourcePage: "https://example.com/home" },
+    { ...contact, serviceSlug: "Bridal Makeup" },
+    { ...contact, email: "unreachable" },
+    { ...contact, name: "Test\u0000Customer" },
+    { ...contact, status: "confirmed" },
+  ])("rejects invalid enquiry payloads", async (payload) => {
+    const save = vi.fn<SubmitEnquiry>();
+    await request(appForTest({}, undefined, save)).post(endpoint)
+      .set("Idempotency-Key", randomUUID())
+      .send(payload)
+      .expect(422);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("requires a client submission key and rejects malformed or oversized bodies", async () => {
+    const app = appForTest();
+    await request(app).post(endpoint).send(contact).expect(400);
+    const invalid = await request(app).post(endpoint).type("json")
+      .set("Idempotency-Key", randomUUID()).send('{"name":"private contact detail"').expect(400);
+    expect(invalid.text).not.toContain("private contact detail");
+    await request(app).post(endpoint).type("text").send("not JSON").expect(415);
+    await request(app).post(endpoint).set("Idempotency-Key", randomUUID())
+      .send({ ...contact, message: "a".repeat(17_000) }).expect(413);
+  });
+
+  it("allows the submission preflight for an approved website origin", async () => {
+    const origin = "https://website.example.com";
+    await request(appForTest({ CORS_ORIGINS: origin })).options(endpoint)
+      .set("Origin", origin)
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type, idempotency-key")
+      .expect(204)
+      .expect("Access-Control-Allow-Origin", origin)
+      .expect("Access-Control-Allow-Methods", /POST/)
+      .expect("Access-Control-Allow-Headers", /Idempotency-Key/i);
+  });
+
+  it("limits enquiry submissions separately and offers no public enquiry list", async () => {
+    const save = vi.fn<SubmitEnquiry>().mockResolvedValue({ outcome: "created", id: randomUUID() });
+    const app = appForTest({ ENQUIRY_RATE_LIMIT_MAX_REQUESTS: "1" }, undefined, save);
+    await request(app).post(endpoint).set("Idempotency-Key", randomUUID()).send(contact).expect(201);
+    await request(app).post(endpoint).set("Idempotency-Key", randomUUID()).send(contact).expect(429);
+    await request(app).get(endpoint).expect(404);
+    expect(save).toHaveBeenCalledOnce();
   });
 });

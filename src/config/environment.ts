@@ -55,6 +55,8 @@ const environmentSchema = z.object({
   TRUST_PROXY: csv.refine((proxies) => proxies.every(isProxyAddress), "Expected IPs or CIDRs"),
   RATE_LIMIT_WINDOW_MS: integer(1_000, 3_600_000).default(60_000),
   RATE_LIMIT_MAX_REQUESTS: integer(1, 100_000).default(120),
+  ENQUIRY_RATE_LIMIT_WINDOW_MS: integer(1_000, 3_600_000).default(900_000),
+  ENQUIRY_RATE_LIMIT_MAX_REQUESTS: integer(1, 100_000).default(12),
   SHUTDOWN_TIMEOUT_MS: integer(1_000, 120_000).default(10_000),
 });
 

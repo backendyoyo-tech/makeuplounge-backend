@@ -8,12 +8,33 @@ Status: Discovery draft for owner review
 - The platform must support versioned REST APIs, secure authentication and account lifecycle, role and permission checks, auditability, data integrity, testing, and documentation.
 - Business workflows, first-release modules, and scope must be confirmed before implementation of business rules. The owner must review the architecture before foundation development.
 - The project brief identifies ten discovery areas. Specific services, roles, transactions, launch features, and integrations remain open. The initial workspace contained no business documentation or code.
+- The owner supplied the six-page public website brief below. It informs public content and appointment workflows. The first-release order and the system responsible for each content area are pending.
+- The owner approved one appointment enquiry flow across all six pages. When a customer submits an enquiry, the team contacts them to confirm. Each enquiry records the originating page and the applicable service when supplied.
+
+## Public website brief
+
+| Page | Requested content and action | Backend implications |
+| --- | --- | --- |
+| Home | Premium hero, brand introduction, featured makeup experiences, bridal showcase, Why Makeup Lounge, Instagram preview, and a Book an Appointment CTA. | Confirm the source for brand copy and curated features. Reuse published services and portfolio items for featured sections. Use the shared enquiry flow and confirm the Instagram account and preview approach. |
+| Our Services | Makeup services from the catalogue, descriptions, pricing where available, and a booking CTA. | Expose approved public service details from the catalogue. Display a price only when available and approved for publication. Pass the originating page and selected service to the shared enquiry flow. |
+| Bridal & Groom | Bridal makeup, groom looks, wedding portfolio, bridal transformations, and a wedding appointment enquiry CTA. | Reuse published catalogue and portfolio entries with wedding categories. Use the shared enquiry flow and pass the service when available. |
+| Our Artists | Artist photographs, profiles, expertise, specializations, and professional introductions. | Define an explicitly public artist profile and its published fields. Confirm who supplies and approves photos and biographies. |
+| Our Work / Gallery | Bridal and party makeup, client transformations, groom looks, and real client photographs. | Use approved portfolio items and media across the site. Confirm who can publish or withdraw client photos and how permission for public use is recorded. |
+| Contact Us | Association with Hair Rap by YOYO, address and location, contact information, and appointment enquiry. | Confirm approved brand wording, contact and location details. Use the shared enquiry flow. |
+
+### Appointment enquiry workflow
+
+1. The customer submits the shared enquiry form from any public page. The first API accepts a name, an email address or phone number, the page, an optional service slug, and an optional message.
+2. The backend records the enquiry with its attribution and returns a receipt ID. The receipt acknowledges submission. Availability and appointment confirmation are handled by the team after contact.
+3. Authorized team members review contact details and follow up. The initial backend provides a read-only operator command. Agree on reviewer access and enquiry retention before exposing the form in production.
+
+See [appointment enquiry API](API_DOCUMENTATION.md#appointment-enquiry) for the request contract. Confirm which system owns each public content area, the authoritative service catalogue and price visibility, public artist profiles, approved portfolio assets, Instagram preview, and brand and contact details.
 
 ## Working assumptions to validate
 
 | Assumption for planning | Impact if false |
 | --- | --- |
-| A staff-facing browser client may be the first consumer. | Public booking, partner access, native apps, and different hosting origins change the identity and API boundary. |
+| The public website and staff tools may launch in separate slices. | The launch order determines when to expose public reads or enquiry submission and when staff authentication and editorial permissions are needed. |
 | A modular monolith and one project-owned PostgreSQL deployment are suitable for the first release. | Independent legal entities, residency rules, or separation requirements may change the data isolation design. |
 | Existing tools may retain ownership of some records. | If Makeup Lounge takes ownership, each affected workflow needs import, reconciliation, retention, and support procedures. |
 
@@ -59,5 +80,7 @@ During discovery, explicitly check for retail, off-site or bridal projects, trai
 | B5 | Money ownership, jurisdiction and currency, invoice and tax policies, settlement and refund authority, and financial controls. | Billing or payment schema and integration. |
 | B6 | Stock and purchase policies, operations approvals, package rules, and management KPI definitions. | Each affected module. |
 | B7 | Hosting, support and uptime expectations, backup retention, recovery point objective (RPO), and recovery time objective (RTO). | Foundation environment selection for constraints, production release for agreed targets. |
+| B8 | Public website content ownership, catalogue price visibility, artist and photo publishing, and Instagram preview. | Each public content API or integration. |
+| B9 | Authorized enquiry reviewers and retention schedule. | Production exposure of the enquiry form. |
 
 Discovery is complete for a release slice when its purpose, actors, sources of truth, rules, exclusions, and acceptance examples have been reviewed by the owner or designated leads. See [Module documentation](MODULE_DOCUMENTATION.md) and [Delivery roadmap](DEVELOPMENT_ROADMAP.md).

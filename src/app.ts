@@ -1,6 +1,5 @@
 import cors from "cors";
 import express from "express";
-import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type { Logger } from "pino";
 import swaggerUi from "swagger-ui-express";
@@ -8,16 +7,20 @@ import { openApiDocument } from "./common/openapi.js";
 import { sendProblem } from "./common/problem.js";
 import type { Environment } from "./config/environment.js";
 import { errorHandler } from "./middlewares/errors.js";
+import { createRateLimiter } from "./middlewares/rate-limiting.js";
 import { requestLogging } from "./middlewares/request-logging.js";
+import { enquiryRoutes } from "./modules/enquiries/routes.js";
+import type { SubmitEnquiry } from "./modules/enquiries/service.js";
 import { healthRoutes } from "./modules/health/routes.js";
 
 interface AppDependencies {
   config: Environment;
   logger: Logger;
   checkReadiness: () => Promise<boolean>;
+  submitEnquiry: SubmitEnquiry;
 }
 
-export function createApp({ config, logger, checkReadiness }: AppDependencies) {
+export function createApp({ config, logger, checkReadiness, submitEnquiry }: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY.length > 0 ? config.TRUST_PROXY : false);
@@ -32,21 +35,19 @@ export function createApp({ config, logger, checkReadiness }: AppDependencies) {
   }));
   app.use(cors({
     origin: config.CORS_ORIGINS,
-    methods: ["GET", "HEAD", "OPTIONS"],
-    allowedHeaders: ["Content-Type"],
-    exposedHeaders: ["X-Request-Id"],
+    methods: ["GET", "HEAD", "OPTIONS", "POST"],
+    allowedHeaders: ["Content-Type", "Idempotency-Key"],
+    exposedHeaders: ["X-Request-Id", "Retry-After"],
   }));
 
   app.use("/health", healthRoutes(checkReadiness));
-  app.use(rateLimit({
-    windowMs: config.RATE_LIMIT_WINDOW_MS,
-    limit: config.RATE_LIMIT_MAX_REQUESTS,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    handler: (_request, response) => {
-      sendProblem(response, 429, "rate_limited", "Try again after the indicated delay.");
-    },
-  }));
+  app.use(createRateLimiter(config.RATE_LIMIT_WINDOW_MS, config.RATE_LIMIT_MAX_REQUESTS, "general"));
+  app.use("/api/v1/appointment-enquiries", enquiryRoutes(
+    submitEnquiry,
+    createRateLimiter(
+      config.ENQUIRY_RATE_LIMIT_WINDOW_MS, config.ENQUIRY_RATE_LIMIT_MAX_REQUESTS, "appointment-enquiries",
+    ),
+  ));
 
   if (config.ENABLE_API_DOCS) {
     app.get("/openapi.json", (_request, response) => {
