@@ -1,10 +1,12 @@
 # Makeup Lounge frontend integration
 
-Use this guide to build and connect the separate public website and admin frontend. The Express project serves the APIs. For field definitions and generated clients, use its OpenAPI 3.1 contract at `GET /openapi.json` with `ENABLE_API_DOCS=true`. See the [API reference](API_DOCUMENTATION.md) for the endpoint index.
+Use this guide to build and connect the separate public website and admin frontend. Share this guide with the [API reference](API_DOCUMENTATION.md) for endpoint examples and error codes, and [openapi.json](openapi.json) for Postman or client generation. The running backend serves the same OpenAPI contract at `GET /openapi.json` when `ENABLE_API_DOCS=true`.
 
 ## Connect the frontend
 
 Run `npm.cmd run dev` from the backend workspace. The local API base URL is `http://127.0.0.1:3000`. Check `GET /health/ready` before testing database-backed screens.
+
+When importing the OpenAPI file into Postman, set the collection's base URL to that backend address or to the deployed API origin.
 
 For a separate frontend on `http://127.0.0.1:5173`, set the following on the **backend** and restart it. Use the actual frontend port if it differs.
 
@@ -84,7 +86,7 @@ All paths below are relative to `/api/v1/admin`.
 | Screen | Endpoint | Contract |
 | --- | --- | --- |
 | Website page editor | `GET /pages/{page}` | Read `data.draft`, `version`, `publishedAt`, `updatedAt`, `updatedBy`, `label`, and the page's `schema`. A draft can be null. |
-| Save, publish, unpublish | `PUT /pages/{page}` | Send `{ action: "save" | "publish", version, content }` or `{ action: "unpublish", version }`. Update the client revision from the response. On `409 page_changed`, reload the page and let the user reconcile their edits. |
+| Save, publish, unpublish | `PUT /pages/{page}` | Send `{action, version, content}` with `save` or `publish`, or send `{action: "unpublish", version}`. Update the client revision from the response. On `409 page_changed`, reload the page and let the user reconcile their edits. |
 | Catalogue list and editor | `GET /catalogue`, `PUT /catalogue/{slug}` | The list includes both published and draft records, supported `categories`, and `variantSchema`. Save a full service with a matching `slug`, `name`, `description`, `published`, optional `category`, and either `price` or `variants`. Omitted pricing or category fields clear those values. |
 | Appointment inbox | `GET /enquiries` | Read newest first. Display the contact details, source page, linked service or saved slug, and saved `serviceVariantLabel` when present. Staff follow up manually. |
 | General contact inbox | `GET /contact-queries`, `PUT /contact-queries/{id}` | The list includes `subject`, `message`, contact details, and `resolvedAt`. Send `{ "resolved": true }` to resolve or `false` to reopen. The write returns `204`. |

@@ -4,7 +4,17 @@ import { contactQuerySchema } from "../modules/contact/routes.js";
 import { enquirySchema } from "../modules/enquiries/schema.js";
 import { pageKey } from "../modules/site-content/schema.js";
 import { adminPaths, adminSchemas, adminSecuritySchemes, websitePageSchemas } from "./openapi-admin.js";
-import { jsonResponse, problemResponse, requestIdHeader } from "./openapi-responses.js";
+import {
+  internalErrorResponse, jsonResponse, mediaReadResponses, problemResponse, rangeHeader,
+  rateLimitedResponse, requestIdHeader,
+} from "./openapi-responses.js";
+
+const idempotencyKey = {
+  name: "Idempotency-Key", in: "header", required: true,
+  description: "A version 4 UUID generated for this submission. Reuse it for retries of the same payload.",
+  schema: z.toJSONSchema(z.uuid({ version: "v4" })),
+};
+const docsDisabled = problemResponse("API documentation is disabled.");
 
 const healthResponse = (description: string, status: "ok" | "unavailable") => ({
   description,
@@ -47,18 +57,45 @@ export const openApiDocument = {
   info: {
     title: "Makeup Lounge Backend",
     version: "0.1.0",
+    description: "Public website and cookie-authenticated admin APIs. See API_DOCUMENTATION.md for examples and application error codes.",
   },
+  servers: [{ url: "/", description: "API origin" }],
   paths: {
     ...adminPaths,
+    "/openapi.json": {
+      get: {
+        operationId: "getOpenApiDocument",
+        summary: "Read this OpenAPI document when API documentation is enabled",
+        responses: {
+          "200": jsonResponse("OpenAPI 3.1 document.", {
+            type: "object", required: ["openapi", "info", "paths"],
+          }),
+          "404": docsDisabled,
+          "429": rateLimitedResponse,
+        },
+      },
+    },
+    "/docs/": {
+      get: {
+        operationId: "getSwaggerUi",
+        summary: "Open Swagger UI when API documentation is enabled",
+        responses: {
+          "200": {
+            description: "Swagger UI HTML.",
+            headers: { "X-Request-Id": requestIdHeader },
+            content: { "text/html": { schema: { type: "string" } } },
+          },
+          "404": docsDisabled,
+          "429": rateLimitedResponse,
+        },
+      },
+    },
     "/api/v1/contact-queries": {
       post: {
         operationId: "submitContactQuery",
         summary: "Send a general customer query for staff follow-up",
-        parameters: [{
-          name: "Idempotency-Key", in: "header", required: true,
-          schema: { type: "string", format: "uuid" },
-        }],
-        requestBody: { required: true, content: { "application/json": { schema: {
+        parameters: [idempotencyKey],
+        requestBody: { required: true, description: "Up to 16 KiB of uncompressed JSON.", content: { "application/json": { schema: {
           ...z.toJSONSchema(contactQuerySchema, { io: "input" }),
           anyOf: [{ required: ["email"] }, { required: ["phone"] }],
         } } } },
@@ -67,8 +104,11 @@ export const openApiDocument = {
           "201": enquiryResponse("Query received."),
           "400": problemResponse("The submission key or request JSON is invalid."),
           "409": problemResponse("The key already identifies a different query."),
+          "413": problemResponse("The request body exceeds 16 KiB."),
+          "415": problemResponse("Expected uncompressed JSON with a supported charset."),
           "422": problemResponse("Check the contact details, subject, and message."),
-          "429": problemResponse("Submission rate limit reached."),
+          "429": rateLimitedResponse,
+          "500": internalErrorResponse,
         },
       },
     },
@@ -76,12 +116,8 @@ export const openApiDocument = {
       get: {
         operationId: "getPublishedMedia",
         summary: "Read a published photo or reel. Supports byte ranges.",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-        responses: {
-          "200": { description: "Media bytes." },
-          "206": { description: "Requested byte range." },
-          "404": problemResponse("This media is unavailable."),
-        },
+        parameters: [{ name: "id", in: "path", required: true, schema: z.toJSONSchema(z.uuid({ version: "v4" })) }, rangeHeader],
+        responses: mediaReadResponses,
       },
     },
     "/api/v1/pages/{page}": {
@@ -94,7 +130,8 @@ export const openApiDocument = {
             $ref: "#/components/schemas/PublishedWebsitePage",
           }),
           "404": problemResponse("The requested page has no published content."),
-          "429": problemResponse("Request rate limit reached."),
+          "429": rateLimitedResponse,
+          "500": internalErrorResponse,
         },
       },
     },
@@ -124,15 +161,10 @@ export const openApiDocument = {
         operationId: "submitAppointmentEnquiry",
         summary: "Submit an appointment enquiry for staff follow-up",
         description: "Use this operation from every public page. Reuse the key for retries of one submission.",
-        parameters: [{
-          in: "header",
-          name: "Idempotency-Key",
-          required: true,
-          description: "A version 4 UUID generated for this submission.",
-          schema: { type: "string", format: "uuid" },
-        }],
+        parameters: [idempotencyKey],
         requestBody: {
           required: true,
+          description: "Up to 16 KiB of uncompressed JSON.",
           content: {
             "application/json": { schema: { $ref: "#/components/schemas/EnquirySubmission" } },
           },
@@ -142,10 +174,10 @@ export const openApiDocument = {
           "201": enquiryResponse("Enquiry received for follow-up."),
           "400": problemResponse("Invalid JSON or missing or invalid submission key."),
           "409": problemResponse("The submission key already identifies a different enquiry."),
-          "413": problemResponse("The request body exceeds 16 KB."),
+          "413": problemResponse("The request body exceeds 16 KiB."),
           "415": problemResponse("Expected uncompressed JSON with a supported charset."),
           "422": problemResponse("Enquiry validation failed or the selected service is unavailable."),
-          "429": problemResponse("Submission rate limit reached."),
+          "429": rateLimitedResponse,
           "500": problemResponse("The enquiry could not be recorded."),
         },
       },
@@ -169,7 +201,7 @@ export const openApiDocument = {
             },
           },
           "400": problemResponse("Invalid pagination or search parameters."),
-          "429": problemResponse("Request rate limit reached."),
+          "429": rateLimitedResponse,
           "500": problemResponse("The catalogue could not be loaded."),
         },
       },
@@ -197,6 +229,7 @@ export const openApiDocument = {
       EnquirySubmission: {
         ...z.toJSONSchema(enquirySchema, { io: "input" }),
         anyOf: [{ required: ["email"] }, { required: ["phone"] }],
+        dependentRequired: { serviceVariant: ["serviceSlug"] },
       },
       EnquiryReceipt: {
         type: "object",

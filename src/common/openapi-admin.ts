@@ -3,7 +3,10 @@ import { adminLogin } from "../modules/admin/credentials.js";
 import { catalogueCategorySchema, catalogueEntrySchema, serviceSlugSchema } from "../modules/catalogue/schema.js";
 import { mediaFormats, uploadLimits } from "../modules/media/storage.js";
 import { pageChange, pageKey, pageSchemas } from "../modules/site-content/schema.js";
-import { jsonResponse, problemResponse, requestIdHeader } from "./openapi-responses.js";
+import {
+  internalErrorResponse, invalidJsonResponse, jsonResponse, mediaReadResponses, oversizedJsonResponse,
+  problemResponse, rangeHeader, rateLimitedResponse, requestIdHeader, unsupportedEncodingResponse,
+} from "./openapi-responses.js";
 import type { JsonSchema } from "./openapi-responses.js";
 
 const string = { type: "string" };
@@ -24,12 +27,21 @@ const csrfHeader = {
 };
 const pathParameter = (name: string, schema: JsonSchema) => ({ name, in: "path", required: true, schema });
 const after = (schema: JsonSchema) => ({ name: "after", in: "query", schema, description: "The nextCursor from the previous page." });
-const jsonBody = (schema: JsonSchema) => ({ required: true, content: { "application/json": { schema } } });
+const jsonBody = (schema: JsonSchema, limit: string) => ({
+  required: true,
+  description: "Up to " + limit + " of uncompressed JSON.",
+  content: { "application/json": { schema } },
+});
 const adminRequired = { security: [{ AdminSession: [] }, { LocalAdminSession: [] }] };
 const unauthenticated = problemResponse("Admin sign-in is required or the session expired.");
 const forbidden = problemResponse("The request Origin or CSRF token was rejected.");
 const badCursor = problemResponse("The pagination cursor is invalid.");
-const tooMany = problemResponse("Request rate limit reached. Respect Retry-After when present.");
+const commonErrors = { "429": rateLimitedResponse, "500": internalErrorResponse };
+const jsonBodyErrors = (limit: string) => ({
+  "400": invalidJsonResponse,
+  "413": oversizedJsonResponse(limit),
+  "415": unsupportedEncodingResponse,
+});
 const noContent = { description: "Completed successfully.", headers: { "X-Request-Id": requestIdHeader } };
 const contentSchemas = Object.fromEntries(Object.entries(pageSchemas).map(([page, schema]) => [
   "WebsitePage_" + page, z.toJSONSchema(schema),
@@ -98,27 +110,35 @@ export const adminPaths = {
     post: {
       operationId: "adminLogin",
       summary: "Sign in at the configured browser origin",
-      requestBody: jsonBody(z.toJSONSchema(adminLogin, { io: "input" })),
+      requestBody: jsonBody(z.toJSONSchema(adminLogin, { io: "input" }), "4 KiB"),
       responses: {
+        ...commonErrors, ...jsonBodyErrors("4 KiB"),
         "200": {
           ...jsonResponse("Signed in. The browser stores the session cookie and the client retains the CSRF value in memory.", ref("AdminSessionResponse")),
           headers: { "X-Request-Id": requestIdHeader, "Set-Cookie": { schema: string } },
         },
         "401": problemResponse("Invalid credentials."),
-        "403": forbidden, "429": tooMany,
+        "403": forbidden,
       },
     },
   },
   "/api/v1/admin/session": {
     get: {
       ...adminRequired, operationId: "getAdminSession", summary: "Read the current account and session CSRF token",
-      responses: { "200": jsonResponse("Active session.", ref("AdminSessionResponse")), "401": unauthenticated },
+      responses: { ...commonErrors, "200": jsonResponse("Active session.", ref("AdminSessionResponse")), "401": unauthenticated },
     },
   },
   "/api/v1/admin/logout": {
     post: {
       ...adminRequired, operationId: "adminLogout", summary: "Revoke the current session", parameters: [csrfHeader],
-      responses: { "204": noContent, "401": unauthenticated, "403": forbidden },
+      responses: {
+        ...commonErrors,
+        "204": {
+          ...noContent,
+          headers: { ...noContent.headers, "Set-Cookie": { description: "Clears the session cookie.", schema: string } },
+        },
+        "401": unauthenticated, "403": forbidden,
+      },
     },
   },
   "/api/v1/admin/pages/{page}": {
@@ -126,6 +146,7 @@ export const adminPaths = {
     get: {
       ...adminRequired, operationId: "getAdminPage", summary: "Load the page draft and its content schema",
       responses: {
+        ...commonErrors,
         "200": jsonResponse("Current draft and revision.", ref("AdminPageEditor")),
         "401": unauthenticated, "404": problemResponse("Unknown page."),
       },
@@ -136,8 +157,9 @@ export const adminPaths = {
       requestBody: jsonBody({
         ...z.toJSONSchema(pageChange, { io: "input" }),
         description: "Use the page-specific schema returned by GET. Save allows omitted top-level fields. Publish requires valid complete entries.",
-      }),
+      }, "512 KiB"),
       responses: {
+        ...commonErrors, ...jsonBodyErrors("512 KiB"),
         "200": jsonResponse("Page updated.", ref("AdminPage")), "401": unauthenticated, "403": forbidden,
         "404": problemResponse("Unknown page."), "409": problemResponse("A newer revision is available."),
         "422": problemResponse("The edit, page fields, or referenced media or services are invalid."),
@@ -149,6 +171,7 @@ export const adminPaths = {
       ...adminRequired, operationId: "listAdminCatalogue", summary: "List all services, including unpublished entries",
       parameters: [after(z.toJSONSchema(serviceSlugSchema))],
       responses: {
+        ...commonErrors,
         "200": jsonResponse("Catalogue page with editor metadata.", ref("AdminCataloguePage")),
         "400": badCursor, "401": unauthenticated,
       },
@@ -158,8 +181,9 @@ export const adminPaths = {
     put: {
       ...adminRequired, operationId: "saveAdminService", summary: "Create or replace a service by its stable slug",
       parameters: [pathParameter("slug", z.toJSONSchema(serviceSlugSchema)), csrfHeader],
-      requestBody: jsonBody(z.toJSONSchema(catalogueEntrySchema, { io: "input" })),
+      requestBody: jsonBody(z.toJSONSchema(catalogueEntrySchema, { io: "input" }), "512 KiB"),
       responses: {
+        ...commonErrors, ...jsonBodyErrors("512 KiB"),
         "200": jsonResponse("Service record saved.", data(object({ slug: string, name: string, published: { type: "boolean" } }))),
         "401": unauthenticated, "403": forbidden, "422": problemResponse("The service data or slug is invalid."),
       },
@@ -170,6 +194,7 @@ export const adminPaths = {
       ...adminRequired, operationId: "listAdminAppointmentEnquiries", summary: "Read the appointment enquiry inbox",
       parameters: [after(uuid)],
       responses: {
+        ...commonErrors,
         "200": jsonResponse("Newest enquiries first.", ref("AdminAppointmentEnquiryPage")),
         "400": badCursor, "401": unauthenticated,
       },
@@ -180,6 +205,7 @@ export const adminPaths = {
       ...adminRequired, operationId: "listAdminContactQueries", summary: "Read the general contact query inbox",
       parameters: [after(uuid)],
       responses: {
+        ...commonErrors,
         "200": jsonResponse("Newest contact queries first.", ref("AdminContactQueryPage")),
         "400": badCursor, "401": unauthenticated,
       },
@@ -189,8 +215,11 @@ export const adminPaths = {
     put: {
       ...adminRequired, operationId: "setContactQueryResolution", summary: "Resolve or reopen a contact query",
       parameters: [pathParameter("id", uuid), csrfHeader],
-      requestBody: jsonBody(object({ resolved: { type: "boolean" } })),
-      responses: { "204": noContent, "401": unauthenticated, "403": forbidden, "422": problemResponse("Invalid query ID or status.") },
+      requestBody: jsonBody({ ...object({ resolved: { type: "boolean" } }), additionalProperties: false }, "2 KiB"),
+      responses: {
+        ...commonErrors, ...jsonBodyErrors("2 KiB"),
+        "204": noContent, "401": unauthenticated, "403": forbidden, "422": problemResponse("Invalid query ID or status."),
+      },
     },
   },
   "/api/v1/admin/media/{target}": {
@@ -203,20 +232,18 @@ export const adminPaths = {
         content: Object.fromEntries([...mediaFormats.photo, ...mediaFormats.reel].map((mime) => [mime, { schema: { type: "string", format: "binary" } }])),
       },
       responses: {
+        ...commonErrors,
         "201": jsonResponse("Upload saved. Store data.url in a page field.", ref("AdminMediaReceipt")),
         "401": unauthenticated, "403": forbidden,
         "411": problemResponse("The file length is missing."), "413": problemResponse("The file exceeds the size limit."),
-        "415": problemResponse("The MIME type or encoding is unsupported."), "422": problemResponse("The file does not match the selected media format."),
+        "415": problemResponse("The MIME type or encoding is unsupported."),
+        "422": problemResponse("The target is unknown, the file is empty, or the file does not match the selected format."),
       },
     },
     get: {
       ...adminRequired, operationId: "getAdminMediaPreview", summary: "View or play a private draft upload",
-      parameters: [pathParameter("target", uuid)],
-      responses: {
-        "200": { description: "Media bytes." }, "206": { description: "Requested byte range." },
-        "401": unauthenticated, "404": problemResponse("The media is unavailable."),
-        "416": problemResponse("The requested byte range is unavailable."),
-      },
+      parameters: [pathParameter("target", z.toJSONSchema(z.uuid({ version: "v4" }))), rangeHeader],
+      responses: { ...mediaReadResponses, "401": unauthenticated },
     },
   },
 };

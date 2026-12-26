@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Router } from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
@@ -101,6 +102,8 @@ describe("foundation HTTP endpoints", () => {
 
     const on = appForTest({ ENABLE_API_DOCS: "true" });
     const specification = await request(on).get("/openapi.json").expect(200);
+    const exportedSpecification = readFileSync(new URL("../docs/openapi.json", import.meta.url), "utf8");
+    expect(specification.body).toEqual(JSON.parse(exportedSpecification));
     expect(specification.body.openapi).toBe("3.1.0");
     expect(specification.body.paths["/health/ready"].get.responses).toHaveProperty("503");
     expect(specification.body.paths[endpoint].post.responses).toHaveProperty("201");

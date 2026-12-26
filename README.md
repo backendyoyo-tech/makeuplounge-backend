@@ -2,6 +2,8 @@
 
 The Express and PostgreSQL backend serves [published website content](docs/API_DOCUMENTATION.md#website-pages), the [service catalogue](docs/API_DOCUMENTATION.md#service-catalogue), public enquiry forms, and authenticated management APIs. Start with the [frontend integration handoff](docs/FRONTEND_HANDOFF.md) to connect a separate website or admin frontend.
 
+See the [complete API reference](docs/API_DOCUMENTATION.md) for requests, responses and errors, and import [openapi.json](docs/openapi.json) into Postman or an OpenAPI tool.
+
 ## Run locally
 
 1. Install Node.js 24 and provision a dedicated PostgreSQL development database. The integration tests use PostgreSQL 18. Provision a migration role with schema creation privileges, an API runtime login, and separate enquiry reviewer and catalogue editor logins.

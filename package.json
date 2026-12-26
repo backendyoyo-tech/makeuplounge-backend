@@ -15,6 +15,7 @@
     "catalogue:save": "node --env-file-if-exists=.env dist/cli/save-catalogue-service.js",
     "catalogue:import": "node --env-file-if-exists=.env dist/cli/import-catalogue.js",
     "admin:provision": "node --env-file-if-exists=.env dist/cli/provision-admin.js",
+    "docs:openapi": "tsx src/cli/export-openapi.ts",
     "typecheck": "npm run db:generate && tsc --noEmit",
     "test": "vitest run --exclude tests/database.integration.test.ts",
     "pretest:integration": "npm run db:generate",
