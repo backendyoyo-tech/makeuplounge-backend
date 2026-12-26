@@ -1,6 +1,12 @@
 # PostgreSQL design proposal
 
-The migrations create the `makeuplounge` namespace, the enquiry table, and the service catalogue. The migration, runtime, enquiry reviewer, and catalogue editor roles are separate. Identity and other business designs below remain proposals.
+The migrations create the `makeuplounge` namespace, the enquiry table, the service catalogue, managed website pages, and admin accounts and sessions. Each operator and application role has scoped access. The broader business identity and access design remains a proposal.
+
+## Website content and admin access
+
+`site_pages` has six predefined keys and stores draft and published JSON independently. The server validates content against the schema for the page. Saving a draft leaves the public version available. Publishing and unpublishing update the public snapshot and timestamp atomically. The version column prevents lost edits. The public credential has column-level read access to the page key and published snapshot.
+
+`admin_accounts` and `admin_sessions` hold password verifiers, account status and version, session digests, and expiry. The admin application uses a dedicated role. Account provisioning uses a separate operator credential. See [admin API setup](../README.md#configure-the-admin-api) for database grants.
 
 ## Appointment enquiries
 
@@ -13,6 +19,14 @@ A unique submission key and stored request fingerprint allow one receipt per sub
 The catalogue module owns `makeuplounge.catalogue_services`. Each row has a UUID, a unique slug, a name, a description, a publication flag, and creation and update timestamps. Price amount and currency are optional as a pair. PostgreSQL stores prices in `numeric(14,4)`, and the API formats them as decimal strings. A check constraint rejects incomplete, negative, or invalid prices. The `(published, slug)` index supports the public list and its cursor. [PostgreSQL numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html)
 
 Service enquiries retain the supplied slug for attribution and use the UUID foreign key for the live relationship. The editor can update details or unpublish a service while keeping the identifier and enquiry history intact. Use the [catalogue editor command](../README.md#manage-the-service-catalogue) to maintain real records.
+
+Package options are validated together within the service row. Each option has a stable key, label, price, currency, and optional treatment breakdown. Appointment enquiries retain the selected option key and label for staff even if catalogue wording changes later.
+
+## Gallery and contact operations
+
+`site_media` stores generated IDs and validated file metadata. The backend stores file bytes in its persistent media directory. A publication transaction changes both the page snapshot and `site_page_media`. The public media endpoint checks these links before serving any object.
+
+`contact_queries` stores general customer messages and staff resolution timestamps. The public credential may insert a new query and read only the receipt fields needed for duplicate detection. The admin credential can read inbox fields and update the resolution timestamp.
 
 ## Identity and access ERD
 

@@ -48,6 +48,9 @@ const environmentSchema = z.object({
   PORT: integer(1, 65535).default(3000),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"]).default("info"),
   DATABASE_URL: z.string().trim().refine(isPostgresUrl, "Expected a PostgreSQL database URL"),
+  ADMIN_DATABASE_URL: z.string().trim().default("").refine((value) => !value || isPostgresUrl(value)),
+  ADMIN_ORIGIN: z.string().trim().default("").refine((value) => !value || isOrigin(value)),
+  MEDIA_DIRECTORY: z.string().trim().min(1).default("media-data"),
   DB_POOL_MAX: integer(1, 100).default(10),
   DB_TIMEOUT_MS: integer(100, 10_000).default(1_500),
   ENABLE_API_DOCS: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
@@ -58,6 +61,11 @@ const environmentSchema = z.object({
   ENQUIRY_RATE_LIMIT_WINDOW_MS: integer(1_000, 3_600_000).default(900_000),
   ENQUIRY_RATE_LIMIT_MAX_REQUESTS: integer(1, 100_000).default(12),
   SHUTDOWN_TIMEOUT_MS: integer(1_000, 120_000).default(10_000),
+}).superRefine((config, context) => {
+  if (config.ADMIN_DATABASE_URL && (!config.ADMIN_ORIGIN ||
+    (config.NODE_ENV === "production" && !config.ADMIN_ORIGIN.startsWith("https://")))) {
+    context.addIssue({ code: "custom", path: ["ADMIN_ORIGIN"], message: "Configure the admin browser origin and use HTTPS in production" });
+  }
 });
 
 export type Environment = z.output<typeof environmentSchema>;

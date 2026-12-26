@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { createEnquiryRepository } from "./repository.js";
 import type { EnquiryInput } from "./schema.js";
+import type { createCatalogueRepository } from "../catalogue/repository.js";
 
 type SubmissionResult =
   | { outcome: "created" | "replayed"; id: string }
@@ -12,7 +13,7 @@ export type SubmitEnquiry = (input: EnquiryInput, submissionKey: string) => Prom
 
 export function createSubmitEnquiry(
   repository: SubmissionRepository,
-  findPublishedServiceId: (slug: string) => Promise<string | null>,
+  findPublishedSelection: ReturnType<typeof createCatalogueRepository>["findPublishedSelection"],
 ): SubmitEnquiry {
   return async (input, submissionKey) => {
     const id = randomUUID();
@@ -20,12 +21,16 @@ export function createSubmitEnquiry(
     const requestFingerprint = createHash("sha256").update(JSON.stringify([
       input.name, input.email ?? null, input.phone ?? null, input.sourcePage,
       input.serviceSlug ?? null, input.message ?? null,
+      ...(input.serviceVariant === undefined ? [] : [input.serviceVariant]),
     ])).digest("hex");
 
-    const serviceId = input.serviceSlug === undefined ? null : await findPublishedServiceId(input.serviceSlug);
-    const unavailableService = input.serviceSlug !== undefined && serviceId === null;
+    const selection = input.serviceSlug === undefined ? null : await findPublishedSelection(input.serviceSlug, input.serviceVariant);
+    const unavailableService = input.serviceSlug !== undefined && selection === null;
 
-    if (!unavailableService && await repository.insert({ ...input, id, submissionKey, requestFingerprint, serviceId })) {
+    if (!unavailableService && await repository.insert({
+      ...input, id, submissionKey, requestFingerprint,
+      serviceId: selection?.id ?? null, serviceVariantLabel: selection?.variantLabel ?? null,
+    })) {
       return { outcome: "created", id };
     }
 

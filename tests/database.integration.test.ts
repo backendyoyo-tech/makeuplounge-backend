@@ -1,20 +1,32 @@
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createLogger } from "../src/common/logger.js";
 import { loadEnvironment } from "../src/config/environment.js";
 import { createDatabase } from "../src/database/client.js";
+import { adminRoutes } from "../src/modules/admin/routes.js";
+import { createAdminSessions } from "../src/modules/admin/sessions.js";
 import { createCatalogueRepository } from "../src/modules/catalogue/repository.js";
 import { createListPublicServices } from "../src/modules/catalogue/service.js";
+import { contactRoutes, createContactRepository } from "../src/modules/contact/routes.js";
 import { createEnquiryRepository } from "../src/modules/enquiries/repository.js";
 import { createSubmitEnquiry } from "../src/modules/enquiries/service.js";
+import { adminMediaRoutes, publicMediaRoutes } from "../src/modules/media/routes.js";
+import { createMediaStorage } from "../src/modules/media/storage.js";
+import { createSiteContentRepository } from "../src/modules/site-content/repository.js";
+import { publicPageRoutes } from "../src/modules/site-content/routes.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const reviewerUrl = process.env.TEST_ENQUIRY_REVIEW_DATABASE_URL;
 const editorUrl = process.env.TEST_CATALOGUE_WRITE_DATABASE_URL;
-if (!databaseUrl || !reviewerUrl || !editorUrl) {
-  throw new Error("Set TEST_DATABASE_URL, TEST_ENQUIRY_REVIEW_DATABASE_URL and TEST_CATALOGUE_WRITE_DATABASE_URL for the migrated test database.");
+const adminUrl = process.env.TEST_ADMIN_DATABASE_URL;
+const adminPassword = process.env.TEST_ADMIN_PASSWORD;
+if (!databaseUrl || !reviewerUrl || !editorUrl || !adminUrl || !adminPassword) {
+  throw new Error("Configure the runtime, reviewer, catalogue editor, and administrator test connections and TEST_ADMIN_PASSWORD.");
 }
 
 const config = loadEnvironment({
@@ -26,11 +38,21 @@ const logger = createLogger("silent");
 const database = createDatabase(config, logger);
 const reviewer = createDatabase({ ...config, DATABASE_URL: reviewerUrl }, logger);
 const editor = createDatabase({ ...config, DATABASE_URL: editorUrl }, logger);
+const adminDatabase = createDatabase({ ...config, DATABASE_URL: adminUrl }, logger);
 const enquiryRepository = createEnquiryRepository(reviewer.client);
 const catalogueEditor = createCatalogueRepository(editor.client);
+const adminOrigin = "http://admin.example.test";
+const adminApi = "/api/v1/admin";
+const credentials = { email: "admin-integration@example.com", password: adminPassword };
+const temporaryRoot = resolve(tmpdir());
+const mediaDirectory = mkdtempSync(join(temporaryRoot, "makeuplounge-media-test-"));
+const mediaStorage = createMediaStorage(mediaDirectory);
 
 afterAll(async () => {
-  await Promise.all([database.disconnect(), reviewer.disconnect(), editor.disconnect()]);
+  await Promise.all([database.disconnect(), reviewer.disconnect(), editor.disconnect(), adminDatabase.disconnect()]);
+  if (dirname(mediaDirectory) === temporaryRoot && basename(mediaDirectory).startsWith("makeuplounge-media-test-")) {
+    rmSync(mediaDirectory, { recursive: true, force: true });
+  }
 });
 
 function appForDatabase(connection: typeof database) {
@@ -39,7 +61,19 @@ function appForDatabase(connection: typeof database) {
     config, logger,
     checkReadiness: connection.checkReadiness,
     listServices: createListPublicServices(catalogue),
-    submitEnquiry: createSubmitEnquiry(createEnquiryRepository(connection.client), catalogue.findPublishedId),
+    submitEnquiry: createSubmitEnquiry(createEnquiryRepository(connection.client), catalogue.findPublishedSelection),
+    pages: publicPageRoutes(createSiteContentRepository(connection.client), catalogue),
+    media: publicMediaRoutes(connection.client, mediaStorage),
+    contact: contactRoutes(createContactRepository(connection.client), (_request, _response, next) => next()),
+    admin: adminRoutes({
+      origin: adminOrigin,
+      sessions: createAdminSessions(adminDatabase.client),
+      content: createSiteContentRepository(adminDatabase.client),
+      catalogue: createCatalogueRepository(adminDatabase.client),
+      enquiries: createEnquiryRepository(adminDatabase.client),
+      contacts: createContactRepository(adminDatabase.client),
+      media: adminMediaRoutes(adminDatabase.client, mediaStorage),
+    }),
   });
 }
 
@@ -202,5 +236,179 @@ describe("PostgreSQL service catalogue", () => {
       where: { slug },
       select: { published: true },
     })).resolves.toEqual({ published: false });
+  });
+});
+
+async function signIn(app: ReturnType<typeof appForDatabase>) {
+  const agent = request.agent(app);
+  const signed = await agent.post(adminApi + "/login").set("Origin", adminOrigin).send(credentials).expect(200);
+  expect(signed.headers["set-cookie"]?.[0]).toMatch(/HttpOnly.*SameSite=Strict/);
+  return { agent, csrf: signed.body.data.csrf as string, cookie: signed.headers["set-cookie"]?.[0]?.split(";")[0] as string };
+}
+
+describe("PostgreSQL admin panel and website pages", () => {
+  it("protects staff APIs and revokes a signed-out session", async () => {
+    const app = appForDatabase(database);
+    await request(app).get("/admin/").expect(404);
+    await request(app).get("/admin/admin.js").expect(404);
+    await request(app).get(adminApi + "/enquiries").expect(401);
+    await request(app).post(adminApi + "/login").set("Origin", "https://other.example.com").send(credentials).expect(403);
+    await request(app).post(adminApi + "/login").set("Origin", adminOrigin)
+      .send({ ...credentials, password: "not-the-test-password" }).expect(401);
+
+    const { agent, csrf, cookie } = await signIn(app);
+    await agent.get(adminApi + "/session").expect(200);
+    await agent.post(adminApi + "/logout").set("Origin", adminOrigin).expect(403);
+    await agent.post(adminApi + "/logout").set({ Origin: adminOrigin, "X-CSRF-Token": csrf }).expect(204);
+    await request(app).get(adminApi + "/session").set("Cookie", cookie).expect(401);
+  });
+
+  it("edits and publishes all six pages without leaking drafts", async () => {
+    const app = appForDatabase(database);
+    const { agent, csrf } = await signIn(app);
+    const headers = { Origin: adminOrigin, "X-CSRF-Token": csrf };
+    const emptyHome = await agent.get(adminApi + "/pages/home").expect(200);
+    await agent.put(adminApi + "/pages/home").set(headers)
+      .send({ action: "publish", version: emptyHome.body.data.version }).expect(422);
+    await request(app).get("/api/v1/pages/home").expect(404);
+    const pages = {
+      home: { heading: "Makeup Lounge", brandIntroduction: "Site editing integration test." },
+      "our-services": { heading: "Our Services", appointmentLabel: "Book an appointment" },
+      "bridal-groom": { heading: "Bridal & Groom", groomLooks: "Groom looks intro." },
+      "our-artists": { heading: "Artists", artists: [{ name: "Test artist", photo: { url: "https://example.com/artist.jpg", alt: "Test artist photograph" } }] },
+      gallery: { heading: "Work", items: [{ title: "Sample look", category: "party", photo: { url: "https://example.com/look.jpg", alt: "Integration test look" } }] },
+      contact: { heading: "Contact Us", brandAssociation: "Hair Rap by YOYO" },
+    };
+
+    for (const [key, content] of Object.entries(pages)) {
+      const editorPath = adminApi + "/pages/" + key;
+      const publicPath = "/api/v1/pages/" + key;
+      const earlier = await agent.get(editorPath).expect(200);
+      expect(earlier.body.data.schema.properties).toHaveProperty("heading");
+      const saved = await agent.put(editorPath).set(headers)
+        .send({ action: "save", version: earlier.body.data.version, content }).expect(200);
+      await request(app).get(publicPath).expect(404);
+      await agent.put(editorPath).set(headers)
+        .send({ action: "publish", version: earlier.body.data.version, content }).expect(409);
+
+      const published = await agent.put(editorPath).set(headers)
+        .send({ action: "publish", version: saved.body.data.version, content }).expect(200);
+      const publicPage = await request(app).get(publicPath).expect(200);
+      expect(publicPage.body.data.content).toEqual(content);
+      const next = await agent.put(editorPath).set(headers)
+        .send({ action: "save", version: published.body.data.version, content: { heading: "New draft" } }).expect(200);
+      expect((await request(app).get(publicPath).expect(200)).body.data.content).toEqual(content);
+      await agent.put(editorPath).set(headers)
+        .send({ action: "unpublish", version: next.body.data.version }).expect(200);
+      await request(app).get(publicPath).expect(404);
+    }
+    await expect(database.client.sitePage.findMany({ select: { draft: true } })).rejects.toThrow();
+  });
+
+  it("manages catalogue entries, exposes featured services, and receives linked enquiries", async () => {
+    const app = appForDatabase(database);
+    const { agent, csrf } = await signIn(app);
+    const headers = { Origin: adminOrigin, "X-CSRF-Token": csrf };
+    const service = {
+      slug: "admin-integration-" + randomUUID(), name: "Admin service",
+      description: "Service maintained in the panel.", published: true,
+    };
+    await agent.put(adminApi + "/catalogue/" + service.slug).set(headers).send(service).expect(200);
+    await agent.get(adminApi + "/catalogue").expect(200);
+    const { body: { data: home } } = await agent.get(adminApi + "/pages/home").expect(200);
+    const featured = { heading: "Home", featuredServiceSlugs: [service.slug] };
+    const published = await agent.put(adminApi + "/pages/home").set(headers)
+      .send({ action: "publish", version: home.version, content: featured }).expect(200);
+    const homepage = await request(app).get("/api/v1/pages/home").expect(200);
+    expect(homepage.body.data.featuredServices).toEqual([{
+      slug: service.slug, name: service.name, description: service.description,
+    }]);
+    await request(app).post("/api/v1/appointment-enquiries").set("Idempotency-Key", randomUUID())
+      .send({ sourcePage: "home", name: "Admin flow test", email: "admin-flow@example.com", serviceSlug: service.slug })
+      .expect(201);
+    const inbox = await agent.get(adminApi + "/enquiries").expect(200);
+    expect(inbox.body.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourcePage: "home", serviceSlug: service.slug, service: { name: service.name } }),
+    ]));
+    await agent.put(adminApi + "/catalogue/" + service.slug).set(headers)
+      .send({ ...service, published: false }).expect(200);
+    expect((await request(app).get("/api/v1/pages/home").expect(200)).body.data.featuredServices).toEqual([]);
+    await agent.put(adminApi + "/pages/home").set(headers)
+      .send({ action: "unpublish", version: published.body.data.version }).expect(200);
+  });
+});
+
+describe("PostgreSQL website operations", () => {
+  it("keeps gallery uploads private until published and supports reel byte ranges", async () => {
+    const app = appForDatabase(database);
+    const { agent, csrf } = await signIn(app);
+    const headers = { Origin: adminOrigin, "X-CSRF-Token": csrf };
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPucAAAAASUVORK5CYII=", "base64");
+    const mp4Header = Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex");
+    await request(app).post(adminApi + "/media/photo").set("Origin", adminOrigin).type("image/png").send(png).expect(401);
+    await agent.post(adminApi + "/media/photo").set(headers).type("image/png").send(Buffer.from("invalid")).expect(422);
+    const photo = (await agent.post(adminApi + "/media/photo").set(headers).type("image/png").send(png).expect(201)).body.data;
+    const reel = (await agent.post(adminApi + "/media/reel").set(headers).type("video/mp4").send(mp4Header).expect(201)).body.data;
+    await agent.get(adminApi + "/media/" + photo.id).expect(200).expect("Content-Type", /image\/png/);
+    await request(app).get(photo.url).expect(404);
+    await request(app).get(reel.url).expect(404);
+    const editorPath = adminApi + "/pages/gallery";
+    const { body: { data: gallery } } = await agent.get(editorPath).expect(200);
+    const content = {
+      heading: "Gallery",
+      items: [
+        { title: "Photo", category: "bridal", photo: { url: photo.url, alt: "A sample" } },
+        { title: "Reel", category: "groom", reel: { url: reel.url } },
+      ],
+    };
+    const draft = await agent.put(editorPath).set(headers)
+      .send({ action: "save", version: gallery.version, content }).expect(200);
+    await request(app).get(photo.url).expect(404);
+    const published = await agent.put(editorPath).set(headers)
+      .send({ action: "publish", version: draft.body.data.version, content }).expect(200);
+    await request(app).get(photo.url).expect(200).expect("Cross-Origin-Resource-Policy", "cross-origin");
+    await request(app).get(reel.url).set("Range", "bytes=0-7").expect(206).expect("Content-Range", /bytes 0-7/);
+    await agent.put(editorPath).set(headers)
+      .send({ action: "unpublish", version: published.body.data.version }).expect(200);
+    await request(app).get(reel.url).expect(404);
+  });
+
+  it("takes contact queries, replays receipts, and lets admins resolve them", async () => {
+    const app = appForDatabase(database);
+    const { agent, csrf } = await signIn(app);
+    const input = { name: "Contact test", email: "contact-test@example.com", subject: "General question", message: "Please contact me about services." };
+    const endpoint = "/api/v1/contact-queries";
+    const key = randomUUID();
+    const result = await request(app).post(endpoint).set("Idempotency-Key", key).send(input).expect(201);
+    await request(app).post(endpoint).set("Idempotency-Key", key).send(input).expect(200, result.body);
+    await request(app).post(endpoint).set("Idempotency-Key", key).send({ ...input, subject: "Other" }).expect(409);
+    await request(app).get(adminApi + "/contact-queries").expect(401);
+    const id = result.body.data.id;
+    const list = await agent.get(adminApi + "/contact-queries").expect(200);
+    expect(list.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ ...input, id, resolvedAt: null })]));
+    await agent.put(adminApi + "/contact-queries/" + id).set({ Origin: adminOrigin, "X-CSRF-Token": csrf }).send({ resolved: true }).expect(204);
+    const resolved = await agent.get(adminApi + "/contact-queries").expect(200);
+    expect(resolved.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id, resolvedAt: expect.any(String) })]));
+    await expect(database.client.contactQuery.findMany({ select: { email: true } })).rejects.toThrow();
+  });
+
+  it("publishes package option prices and captures the chosen option in an appointment enquiry", async () => {
+    const app = appForDatabase(database);
+    const { agent, csrf } = await signIn(app);
+    const slug = "package-test-" + randomUUID();
+    const variants = [{ slug: "hd", label: "HD", price: { amount: "18500", currency: "INR" } }];
+    await agent.put(adminApi + "/catalogue/" + slug).set({ Origin: adminOrigin, "X-CSRF-Token": csrf })
+      .send({ slug, description: "Integration package.", name: "Bridal package", category: "bridal", published: true, variants })
+      .expect(200);
+    const services = await request(app).get("/api/v1/services").query({ category: "bridal" }).expect(200);
+    expect(services.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ slug, variants })]));
+    const payload = { name: "Package test", phone: "+1 202 555 0100", sourcePage: "our-services", serviceSlug: slug, serviceVariant: "hd" };
+    const endpoint = "/api/v1/appointment-enquiries";
+    const submission = await request(app).post(endpoint).set("Idempotency-Key", randomUUID()).send(payload).expect(201);
+    await request(app).post(endpoint).set("Idempotency-Key", randomUUID()).send({ ...payload, serviceVariant: "not-listed" }).expect(422);
+    const inbox = await agent.get(adminApi + "/enquiries").expect(200);
+    expect(inbox.body.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: submission.body.data.id, serviceVariant: "hd", serviceVariantLabel: "HD" }),
+    ]));
   });
 });

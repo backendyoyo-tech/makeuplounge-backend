@@ -1,6 +1,6 @@
 # Makeup Lounge Backend
 
-The backend uses Express on Node.js 24 with strict TypeScript and PostgreSQL through Prisma 7. It serves the [public service catalogue](docs/API_DOCUMENTATION.md#service-catalogue), accepts [appointment enquiries](docs/API_DOCUMENTATION.md#appointment-enquiry) from all six public website pages, and provides health probes and optional OpenAPI documentation.
+The Express and PostgreSQL backend serves [published website content](docs/API_DOCUMENTATION.md#website-pages), the [service catalogue](docs/API_DOCUMENTATION.md#service-catalogue), public enquiry forms, and authenticated management APIs. Start with the [frontend integration handoff](docs/FRONTEND_HANDOFF.md) to connect a separate website or admin frontend.
 
 ## Run locally
 
@@ -13,13 +13,18 @@ The backend uses Express on Node.js 24 with strict TypeScript and PostgreSQL thr
    GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
      ON makeuplounge.appointment_enquiries TO makeuplounge_runtime;
    GRANT SELECT ON makeuplounge.catalogue_services TO makeuplounge_runtime;
+   GRANT SELECT (page_key, published_content, published_at)
+     ON makeuplounge.site_pages TO makeuplounge_runtime;
+   GRANT SELECT ON makeuplounge.site_media, makeuplounge.site_page_media TO makeuplounge_runtime;
+   GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
+     ON makeuplounge.contact_queries TO makeuplounge_runtime;
    GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_enquiry_reviewer;
-   GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, message, created_at)
+   GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, service_variant, service_variant_label, message, created_at)
      ON makeuplounge.appointment_enquiries TO makeuplounge_enquiry_reviewer;
    GRANT SELECT (id, name)
      ON makeuplounge.catalogue_services TO makeuplounge_enquiry_reviewer;
    GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_catalogue_editor;
-   GRANT SELECT, INSERT, UPDATE (name, description, price_amount, price_currency, published, updated_at)
+   GRANT SELECT, INSERT, UPDATE (name, description, category, variants, price_amount, price_currency, published, updated_at)
      ON makeuplounge.catalogue_services TO makeuplounge_catalogue_editor;
    ```
 
@@ -27,7 +32,33 @@ The backend uses Express on Node.js 24 with strict TypeScript and PostgreSQL thr
 
 Use `npm run build` and `npm start` to run compiled JavaScript. Use environment-specific credentials and separate the migration job from the application process. The application uses `DATABASE_URL` and the migrator prefers `MIGRATION_DATABASE_URL`. When running behind TLS ingress, set `TRUST_PROXY` to the trusted ingress addresses or networks and restrict direct access to the listener. Set only the approved browser origins in `CORS_ORIGINS`. Docs default to disabled. Apply ingress access controls before enabling them in a shared environment.
 
-General and enquiry-specific rate limits are per process. Configure shared enforcement at the ingress or through an approved shared store before using replicas. Infra probes bypass the application limiter. Readiness checks PostgreSQL connectivity and the runtime permissions required by the enquiry and catalogue tables.
+General, enquiry, and admin login limits are per process. Configure shared enforcement at the ingress or through an approved shared store before using replicas. Infra probes bypass the application limiter. Readiness checks PostgreSQL connectivity and the runtime permissions required by the public content, enquiry, and catalogue tables.
+
+## Configure the admin API
+
+1. After applying migrations, provision a separate PostgreSQL login for the admin runtime. With the migration credentials, grant the following privileges using your actual admin runtime role name.
+
+   ```sql
+   GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_admin_runtime;
+   GRANT SELECT ON makeuplounge.admin_accounts TO makeuplounge_admin_runtime;
+   GRANT SELECT, INSERT, DELETE
+     ON makeuplounge.admin_sessions TO makeuplounge_admin_runtime;
+   GRANT SELECT, UPDATE (version, draft_content, published_content, published_at, updated_at, updated_by)
+     ON makeuplounge.site_pages TO makeuplounge_admin_runtime;
+   GRANT SELECT, INSERT, UPDATE (name, description, category, variants, price_amount, price_currency, published, updated_at)
+     ON makeuplounge.catalogue_services TO makeuplounge_admin_runtime;
+   GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, service_variant, service_variant_label, message, created_at)
+     ON makeuplounge.appointment_enquiries TO makeuplounge_admin_runtime;
+   GRANT SELECT, INSERT ON makeuplounge.site_media TO makeuplounge_admin_runtime;
+   GRANT SELECT, INSERT, DELETE ON makeuplounge.site_page_media TO makeuplounge_admin_runtime;
+   GRANT SELECT, UPDATE (resolved_at) ON makeuplounge.contact_queries TO makeuplounge_admin_runtime;
+   ```
+
+2. Build with `npm run build`. In an operator-only environment, set `MIGRATION_DATABASE_URL`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 14 characters, then run `npm run admin:provision`. Supply the password from secret storage and clear it from the operator environment after provisioning. Running this command for the same email rotates credentials and invalidates earlier sessions.
+3. Set `ADMIN_DATABASE_URL` to the restricted admin runtime login and `ADMIN_ORIGIN` to the exact origin of the separate admin frontend, such as `http://127.0.0.1:5173` for local development. Use HTTPS in production.
+4. Connect the admin frontend to `/api/v1/admin` using the [frontend integration handoff](docs/FRONTEND_HANDOFF.md#admin-frontend). Express serves the APIs and optional Swagger documentation.
+
+Uploads use `MEDIA_DIRECTORY`, which defaults to the ignored `media-data/` folder. Use a persistent shared volume when deploying replicas, and include it in recovery planning alongside PostgreSQL.
 
 ## Manage the service catalogue
 
@@ -44,6 +75,8 @@ After `npm run build`, set `CATALOGUE_WRITE_DATABASE_URL` in the authorized edit
 
 Set `published` to `true` when the service is approved for display. Include a `price` object with a decimal-string `amount` and three-letter uppercase `currency` when a public price is available. Omitting `price` clears any previous public price. Add approved service records to populate the catalogue.
 
+For services with options, use `variants` in place of a single `price`. Each option has its own slug, label, price, and optional treatment breakdown. The [January 2026 catalogue](catalogue/makeup-lounge-2026-01-20.json) contains the approved INR prices from the supplied brochure. Run `npm run catalogue:import -- catalogue/makeup-lounge-2026-01-20.json` after building to add missing entries. The import retains services with existing slugs.
+
 ## Review enquiries
 
 After `npm run build`, set `ENQUIRY_REVIEW_DATABASE_URL` in the authorized operator's environment and run `npm run enquiries:list -- --limit 25`. The command returns the newest enquiries with their contact details, source page, captured service slug, and linked service name when available. When `nextCursor` contains an ID, pass it to `npm run enquiries:list -- --after <nextCursor>`. Restrict access to the reviewer credential and the command's output because it contains customer contact details.
@@ -55,7 +88,7 @@ After `npm run build`, set `ENQUIRY_REVIEW_DATABASE_URL` in the authorized opera
 | `npm run db:validate` | Validate the Prisma model. |
 | `npm run typecheck` | Generate the Prisma client and type-check source and tests. |
 | `npm test` | Run configuration and HTTP tests. |
-| `npm run test:integration` | Test readiness, enquiry retries, catalogue visibility, and separate database permissions. Apply migrations to the dedicated test database. Set `TEST_DATABASE_URL`, `TEST_ENQUIRY_REVIEW_DATABASE_URL`, and `TEST_CATALOGUE_WRITE_DATABASE_URL` to its runtime, reviewer, and editor logins. |
+| `npm run test:integration` | Test the public APIs, admin sessions, publication, and database permissions. Apply the migrations and set `TEST_DATABASE_URL`, `TEST_ENQUIRY_REVIEW_DATABASE_URL`, `TEST_CATALOGUE_WRITE_DATABASE_URL`, and `TEST_ADMIN_DATABASE_URL` to the corresponding test logins. Provision `admin-integration@example.com` with a temporary password and supply that password as `TEST_ADMIN_PASSWORD`. |
 | `npm run build` | Generate the Prisma client and compile the backend. |
 
 Use `npm run db:migrate -- --name <migration_name>` to author migrations against a dedicated development database. Review the SQL before applying it to shared environments with `npm run db:deploy`. The [GitHub Actions workflow](.github/workflows/backend.yml) uses a fresh PostgreSQL 18 container and ephemeral credentials for migration and integration checks.

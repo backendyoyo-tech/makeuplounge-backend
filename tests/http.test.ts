@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Router } from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
@@ -16,6 +17,7 @@ function appForTest(
   checkReadiness = async () => true,
   submitEnquiry: SubmitEnquiry = async () => { throw new Error("Unexpected enquiry submission"); },
   listServices: ListPublicServices = async () => { throw new Error("Unexpected catalogue query"); },
+  admin?: Router,
 ) {
   return createApp({
     config: loadEnvironment({
@@ -27,6 +29,7 @@ function appForTest(
     checkReadiness,
     submitEnquiry,
     listServices,
+    ...(admin ? { admin } : {}),
   });
 }
 
@@ -102,6 +105,9 @@ describe("foundation HTTP endpoints", () => {
     expect(specification.body.paths["/health/ready"].get.responses).toHaveProperty("503");
     expect(specification.body.paths[endpoint].post.responses).toHaveProperty("201");
     expect(specification.body.paths["/api/v1/services"].get.responses).toHaveProperty("200");
+    expect(specification.body.paths["/api/v1/admin/pages/{page}"].put.security).toHaveLength(2);
+    expect(specification.body.components.schemas.PublishedWebsitePage.properties.data.oneOf).toHaveLength(6);
+    expect(specification.body.components.schemas.Problem.properties).toHaveProperty("errors");
     const ui = await request(on).get("/docs/").expect(200);
     expect(ui.text).toContain("Swagger UI");
     const init = await request(on).get("/docs/swagger-ui-init.js").expect(200);
@@ -118,7 +124,59 @@ describe("foundation HTTP endpoints", () => {
   });
 });
 
+describe("separate admin frontend", () => {
+  const adminOrigin = "http://127.0.0.1:5173";
+  const websiteOrigin = "http://127.0.0.1:4173";
+  function setup() {
+    const routes = Router();
+    routes.get("/status", (_request, response) => { response.json({ ok: true }); });
+    return appForTest({ ADMIN_ORIGIN: adminOrigin, CORS_ORIGINS: websiteOrigin }, undefined, undefined, undefined, routes);
+  }
+
+  it("keeps administrative APIs available and leaves the bundled UI unmounted", async () => {
+    const app = setup();
+    await request(app).get("/admin/").expect(404);
+    await request(app).get("/admin/admin.js").expect(404);
+    await request(app).get("/api/v1/admin/status").expect(200, { ok: true });
+  });
+
+  it("accepts a credentialed admin preflight only from the configured frontend", async () => {
+    const app = setup();
+    const preflight = (origin: string) => request(app).options("/api/v1/admin/pages/home")
+      .set("Origin", origin)
+      .set("Access-Control-Request-Method", "PUT")
+      .set("Access-Control-Request-Headers", "content-type, x-csrf-token");
+
+    await preflight(adminOrigin)
+      .expect(204).expect("Access-Control-Allow-Origin", adminOrigin)
+      .expect("Access-Control-Allow-Credentials", "true")
+      .expect("Access-Control-Allow-Headers", /X-CSRF-Token/i)
+      .expect("Access-Control-Allow-Methods", /PUT/);
+
+    const denied = await preflight(websiteOrigin).expect(404);
+    expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(denied.headers["access-control-allow-credentials"]).toBeUndefined();
+    const publicResponse = await request(app).get("/health/live").set("Origin", websiteOrigin).expect(200);
+    expect(publicResponse.headers["access-control-allow-origin"]).toBe(websiteOrigin);
+    expect(publicResponse.headers["access-control-allow-credentials"]).toBeUndefined();
+  });
+});
+
 describe("public appointment enquiries", () => {
+  it("returns issue paths while preserving the existing problem code", async () => {
+    const response = await request(appForTest()).post(endpoint)
+      .set("Idempotency-Key", randomUUID())
+      .send({ name: "", sourcePage: "gallery", serviceVariant: "hd" })
+      .expect(422);
+    expect(response.body).toMatchObject({
+      code: "invalid_enquiry",
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: "name", message: expect.any(String) }),
+        expect.objectContaining({ path: "serviceVariant", message: expect.any(String) }),
+      ]),
+    });
+  });
+
   it.each(enquirySourcePages)("accepts an enquiry from %s through the same endpoint", async (sourcePage) => {
     const id = randomUUID();
     const key = randomUUID();

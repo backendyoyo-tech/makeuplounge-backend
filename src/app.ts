@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import type { Logger } from "pino";
+import type { Request, Router } from "express";
 import swaggerUi from "swagger-ui-express";
 import { openApiDocument } from "./common/openapi.js";
 import { sendProblem } from "./common/problem.js";
@@ -21,9 +22,13 @@ interface AppDependencies {
   checkReadiness: () => Promise<boolean>;
   submitEnquiry: SubmitEnquiry;
   listServices: ListPublicServices;
+  pages?: Router;
+  admin?: Router;
+  media?: Router;
+  contact?: Router;
 }
 
-export function createApp({ config, logger, checkReadiness, submitEnquiry, listServices }: AppDependencies) {
+export function createApp({ config, logger, checkReadiness, submitEnquiry, listServices, pages, admin, media, contact }: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY.length > 0 ? config.TRUST_PROXY : false);
@@ -36,16 +41,35 @@ export function createApp({ config, logger, checkReadiness, submitEnquiry, listS
     },
     ...(config.NODE_ENV === "production" ? {} : { strictTransportSecurity: false }),
   }));
-  app.use(cors({
+  const publicCors: cors.CorsOptions = {
     origin: config.CORS_ORIGINS,
     methods: ["GET", "HEAD", "OPTIONS", "POST"],
     allowedHeaders: ["Content-Type", "Idempotency-Key"],
     exposedHeaders: ["X-Request-Id", "Retry-After"],
+  };
+  app.use(cors<Request>((request, callback) => {
+    const adminPath = /^\/api\/v1\/admin(?:\/|$)/i.test(request.path);
+    if (!adminPath) {
+      callback(null, publicCors);
+      return;
+    }
+    const origin = request.get("Origin");
+    callback(null, admin && origin && origin === config.ADMIN_ORIGIN ? {
+      origin,
+      credentials: true,
+      methods: ["GET", "HEAD", "OPTIONS", "POST", "PUT"],
+      allowedHeaders: ["Content-Type", "X-CSRF-Token", "Range"],
+      exposedHeaders: ["X-Request-Id", "Retry-After", "Content-Range", "Accept-Ranges"],
+    } : { origin: false });
   }));
 
   app.use("/health", healthRoutes(checkReadiness));
   app.use(createRateLimiter(config.RATE_LIMIT_WINDOW_MS, config.RATE_LIMIT_MAX_REQUESTS, "general"));
   app.use("/api/v1/services", catalogueRoutes(listServices));
+  if (pages) app.use("/api/v1/pages", pages);
+  if (media) app.use("/media", media);
+  if (contact) app.use("/api/v1/contact-queries", contact);
+  if (admin) app.use("/api/v1/admin", admin);
   app.use("/api/v1/appointment-enquiries", enquiryRoutes(
     submitEnquiry,
     createRateLimiter(

@@ -42,6 +42,13 @@ Public reads return approved content fields. Staff profile records, unpublished 
 - The public endpoint lists published services, supports a stable cursor and text search, and returns the slug used by all public enquiry CTAs with a selected service.
 - The enquiry service resolves the selected slug to a published service at submission. When a service is unpublished, earlier enquiries remain linked and accepted retries still return their original receipts.
 
+## Website content and admin API
+
+- The site content module stores a draft and published snapshot for each page. Public callers can read only the published snapshot. Page schemas model the sections from the website brief, including image URLs and alt text.
+- A separate admin frontend consumes `/api/v1/admin`. The backend uses a dedicated PostgreSQL credential and session authentication for editing and publishing pages, maintaining service records, and reviewing enquiries. Staff confirm appointments through the existing follow-up workflow. See the [frontend integration handoff](FRONTEND_HANDOFF.md).
+- Photos and reels are uploaded through the page editor. Draft files can be previewed by staff. Public media availability follows the published page that references it.
+- The contact inbox records general questions separately from appointment enquiries. Staff can mark a query resolved or reopen it.
+
 ## Integration between modules
 
 - A module owns writes to its records. Other modules call explicit service interfaces or consume approved read projections. Cross-module writes that must commit together use an application service and one database transaction.

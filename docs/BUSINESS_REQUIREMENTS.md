@@ -4,13 +4,19 @@ Status: Discovery draft for owner review
 
 ## Confirmed requirements
 
-- Makeup Lounge needs an independent, backend-only system to centralize its approved business operations, records, and management workflows. It must use its own codebase and PostgreSQL database, with no reuse of AGHORI tables or business logic.
+- Makeup Lounge needs an independent backend to centralize its approved business operations, records, and management workflows, plus an internal website admin panel. It must use its own codebase and PostgreSQL database, with no reuse of AGHORI tables or business logic.
 - The platform must support versioned REST APIs, secure authentication and account lifecycle, role and permission checks, auditability, data integrity, testing, and documentation.
 - Business workflows, first-release modules, and scope must be confirmed before implementation of business rules. The owner must review the architecture before foundation development.
 - The project brief identifies ten discovery areas. Specific services, roles, transactions, launch features, and integrations remain open. The initial workspace contained no business documentation or code.
 - The owner supplied the six-page public website brief below. It informs public content and appointment workflows. The first-release order and the system responsible for each content area are pending.
 - The owner approved one appointment enquiry flow across all six pages. When a customer submits an enquiry, the team contacts them to confirm. Each enquiry records the originating page and the applicable service when supplied.
 - The owner approved the Our Services catalogue backend. It publishes approved service names and descriptions, includes pricing where available, and passes the selected service into the shared enquiry flow.
+- The owner authorized a staff admin panel to manage content across all six public pages. The page editors support drafts and publishing. Catalogue records and appointment enquiries remain shared with their existing workflows.
+- Staff upload photos and reels through the gallery editor. Customers can submit general queries on Contact Us, and staff review them in a separate inbox.
+
+## Service pricing source
+
+The supplied 20 January 2026 price list defines the catalogue for this release. The catalogue contains eight offerings with sixteen INR options, including HD and Airbrush bridal looks, Side Bride and children's looks, Basic and Premium Pre-Bride and Pre-Groom packages, and three groom artist tiers. The four pre-wedding packages retain their printed treatment breakdowns and totals. The brochure terms remain business reference material. Enquiries continue to be confirmed by staff.
 
 ## Public website brief
 

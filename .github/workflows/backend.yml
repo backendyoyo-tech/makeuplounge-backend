@@ -32,10 +32,14 @@ jobs:
           runtime_password="$(openssl rand -hex 24)"
           reviewer_password="$(openssl rand -hex 24)"
           catalogue_password="$(openssl rand -hex 24)"
+          admin_db_password="$(openssl rand -hex 24)"
+          export TEST_ADMIN_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$runtime_password"
           echo "::add-mask::$reviewer_password"
           echo "::add-mask::$catalogue_password"
+          echo "::add-mask::$admin_db_password"
+          echo "::add-mask::$TEST_ADMIN_PASSWORD"
 
           database_container="$(docker run --detach \
             --publish 127.0.0.1::5432 \
@@ -58,24 +62,45 @@ jobs:
 
           docker exec -i "$database_container" psql -U postgres -d makeuplounge_test \
             -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" \
-            -v reviewer_password="$reviewer_password" -v catalogue_password="$catalogue_password" <<'SQL'
+            -v reviewer_password="$reviewer_password" -v catalogue_password="$catalogue_password" \
+            -v admin_db_password="$admin_db_password" <<'SQL'
           CREATE ROLE makeuplounge_runtime LOGIN PASSWORD :'runtime_password';
           CREATE ROLE makeuplounge_enquiry_reviewer LOGIN PASSWORD :'reviewer_password';
           CREATE ROLE makeuplounge_catalogue_editor LOGIN PASSWORD :'catalogue_password';
+          CREATE ROLE makeuplounge_admin_runtime LOGIN PASSWORD :'admin_db_password';
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_runtime;
           GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
             ON makeuplounge.appointment_enquiries TO makeuplounge_runtime;
           GRANT SELECT ON makeuplounge.catalogue_services TO makeuplounge_runtime;
+          GRANT SELECT (page_key, published_content, published_at)
+            ON makeuplounge.site_pages TO makeuplounge_runtime;
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_enquiry_reviewer;
-          GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, message, created_at)
+          GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, service_variant, service_variant_label, message, created_at)
             ON makeuplounge.appointment_enquiries TO makeuplounge_enquiry_reviewer;
           GRANT SELECT (id, name) ON makeuplounge.catalogue_services TO makeuplounge_enquiry_reviewer;
           GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_catalogue_editor;
-          GRANT SELECT, INSERT, UPDATE (name, description, price_amount, price_currency, published, updated_at)
+          GRANT SELECT, INSERT, UPDATE (name, description, category, variants, price_amount, price_currency, published, updated_at)
             ON makeuplounge.catalogue_services TO makeuplounge_catalogue_editor;
+          GRANT USAGE ON SCHEMA makeuplounge TO makeuplounge_admin_runtime;
+          GRANT SELECT ON makeuplounge.admin_accounts TO makeuplounge_admin_runtime;
+          GRANT SELECT, INSERT, DELETE ON makeuplounge.admin_sessions TO makeuplounge_admin_runtime;
+          GRANT SELECT, UPDATE (version, draft_content, published_content, published_at, updated_at, updated_by)
+            ON makeuplounge.site_pages TO makeuplounge_admin_runtime;
+          GRANT SELECT, INSERT, UPDATE (name, description, category, variants, price_amount, price_currency, published, updated_at)
+            ON makeuplounge.catalogue_services TO makeuplounge_admin_runtime;
+          GRANT SELECT (id, name, email, phone, source_page, service_slug, service_id, service_variant, service_variant_label, message, created_at)
+            ON makeuplounge.appointment_enquiries TO makeuplounge_admin_runtime;
+          GRANT SELECT ON makeuplounge.site_media, makeuplounge.site_page_media TO makeuplounge_runtime;
+          GRANT INSERT, SELECT (id, submission_key, request_fingerprint)
+            ON makeuplounge.contact_queries TO makeuplounge_runtime;
+          GRANT SELECT, INSERT ON makeuplounge.site_media TO makeuplounge_admin_runtime;
+          GRANT SELECT, INSERT, DELETE ON makeuplounge.site_page_media TO makeuplounge_admin_runtime;
+          GRANT SELECT, UPDATE (resolved_at) ON makeuplounge.contact_queries TO makeuplounge_admin_runtime;
           SQL
 
           export TEST_DATABASE_URL="postgresql://makeuplounge_runtime:$runtime_password@$address/makeuplounge_test"
           export TEST_ENQUIRY_REVIEW_DATABASE_URL="postgresql://makeuplounge_enquiry_reviewer:$reviewer_password@$address/makeuplounge_test"
           export TEST_CATALOGUE_WRITE_DATABASE_URL="postgresql://makeuplounge_catalogue_editor:$catalogue_password@$address/makeuplounge_test"
+          export TEST_ADMIN_DATABASE_URL="postgresql://makeuplounge_admin_runtime:$admin_db_password@$address/makeuplounge_test"
+          ADMIN_BOOTSTRAP_EMAIL=admin-integration@example.com ADMIN_BOOTSTRAP_PASSWORD="$TEST_ADMIN_PASSWORD" npm run admin:provision
           npm run test:integration

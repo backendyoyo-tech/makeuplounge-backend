@@ -1,11 +1,17 @@
 import { STATUS_CODES } from "node:http";
 import type { Response } from "express";
 
+interface FieldIssue {
+  path: readonly PropertyKey[];
+  message: string;
+}
+
 export function sendProblem(
   response: Response,
   status: number,
   code: string,
   detail: string,
+  issues?: readonly FieldIssue[],
 ): void {
   response
     .status(status)
@@ -18,5 +24,11 @@ export function sendProblem(
       code,
       detail,
       requestId: response.get("X-Request-Id"),
+      ...(issues?.length ? {
+        errors: issues.map((issue) => ({
+          path: issue.path.map(String).join(".") || "_form",
+          message: issue.message,
+        })),
+      } : {}),
     });
 }

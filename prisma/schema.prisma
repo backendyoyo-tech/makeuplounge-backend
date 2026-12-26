@@ -19,6 +19,8 @@ model AppointmentEnquiry {
   sourcePage         String   @map("source_page") @db.VarChar(32)
   serviceSlug        String?  @map("service_slug") @db.VarChar(100)
   serviceId          String?  @map("service_id") @db.Uuid
+  serviceVariant     String?  @map("service_variant") @db.VarChar(100)
+  serviceVariantLabel String? @map("service_variant_label") @db.VarChar(120)
   service            CatalogueService? @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_enquiries_service_id_fkey")
   message            String?  @db.VarChar(2000)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -34,6 +36,8 @@ model CatalogueService {
   slug          String    @unique(map: "catalogue_services_slug_key") @db.VarChar(100)
   name          String    @db.VarChar(120)
   description   String    @db.VarChar(2000)
+  category      String?   @db.VarChar(32)
+  variants      Json?
   priceAmount   Decimal?  @map("price_amount") @db.Decimal(14, 4)
   priceCurrency String?   @map("price_currency") @db.VarChar(3)
   published     Boolean   @default(false)
@@ -43,5 +47,84 @@ model CatalogueService {
 
   @@index([published, slug], map: "catalogue_services_published_slug_idx")
   @@map("catalogue_services")
+  @@schema("makeuplounge")
+}
+
+model SitePage {
+  key             String    @id @map("page_key") @db.VarChar(32)
+  version         Int       @default(0)
+  draft           Json?     @map("draft_content")
+  published       Json?     @map("published_content")
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy       String?   @map("updated_by") @db.VarChar(254)
+  media           SitePageMedia[]
+
+  @@map("site_pages")
+  @@schema("makeuplounge")
+}
+
+model SiteMedia {
+  id           String          @id @db.Uuid
+  kind         String          @db.VarChar(12)
+  mimeType     String          @map("mime_type") @db.VarChar(32)
+  bytes        Int
+  uploadedAt   DateTime        @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  publications SitePageMedia[]
+
+  @@map("site_media")
+  @@schema("makeuplounge")
+}
+
+model SitePageMedia {
+  pageKey String    @map("page_key") @db.VarChar(32)
+  mediaId String    @map("media_id") @db.Uuid
+  page    SitePage  @relation(fields: [pageKey], references: [key], onDelete: Cascade, onUpdate: Restrict)
+  media   SiteMedia @relation(fields: [mediaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([pageKey, mediaId])
+  @@index([mediaId])
+  @@map("site_page_media")
+  @@schema("makeuplounge")
+}
+
+model ContactQuery {
+  id                 String    @id @db.Uuid
+  submissionKey      String    @unique(map: "contact_queries_submission_key_key") @map("submission_key") @db.Uuid
+  requestFingerprint String    @map("request_fingerprint") @db.VarChar(64)
+  name               String    @db.VarChar(100)
+  email              String?   @db.VarChar(254)
+  phone              String?   @db.VarChar(40)
+  subject            String    @db.VarChar(140)
+  message            String    @db.VarChar(2000)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt         DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "contact_queries_created_at_id_idx")
+  @@map("contact_queries")
+  @@schema("makeuplounge")
+}
+
+model AdminAccount {
+  email             String         @id @db.VarChar(254)
+  passwordHash      String         @map("password_hash") @db.VarChar(256)
+  credentialVersion Int            @default(1) @map("credential_version")
+  active            Boolean        @default(true)
+  sessions          AdminSession[]
+
+  @@map("admin_accounts")
+  @@schema("makeuplounge")
+}
+
+model AdminSession {
+  tokenDigest       String       @id @map("token_digest") @db.VarChar(64)
+  accountEmail      String       @map("account_email") @db.VarChar(254)
+  credentialVersion Int          @map("credential_version")
+  expiresAt         DateTime     @map("expires_at") @db.Timestamptz(3)
+  account           AdminAccount @relation(fields: [accountEmail], references: [email], onDelete: Cascade, onUpdate: Restrict, map: "admin_sessions_account_email_fkey")
+
+  @@index([expiresAt], map: "admin_sessions_expires_at_idx")
+  @@index([accountEmail], map: "admin_sessions_account_email_idx")
+  @@map("admin_sessions")
   @@schema("makeuplounge")
 }

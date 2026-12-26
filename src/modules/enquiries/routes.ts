@@ -25,7 +25,7 @@ export function enquiryRoutes(submitEnquiry: SubmitEnquiry, limitSubmissions: Re
 
     const input = enquirySchema.safeParse(request.body);
     if (!input.success) {
-      sendProblem(response, 422, "invalid_enquiry", "Check the enquiry fields and provide an email or phone number.");
+      sendProblem(response, 422, "invalid_enquiry", "Check the enquiry fields and provide an email or phone number.", input.error.issues);
       return;
     }
 
@@ -35,7 +35,7 @@ export function enquiryRoutes(submitEnquiry: SubmitEnquiry, limitSubmissions: Re
       return;
     }
     if (result.outcome === "service_unavailable") {
-      sendProblem(response, 422, "service_unavailable", "The selected service is currently unavailable in the catalogue.");
+      sendProblem(response, 422, "service_unavailable", "The selected service or option is currently unavailable.");
       return;
     }
 

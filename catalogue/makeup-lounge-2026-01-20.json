@@ -1,0 +1,137 @@
+[
+  {
+    "slug": "bridal-haldi-and-day-functions",
+    "name": "Bridal Makeup for Haldi and Day Functions",
+    "category": "bridal",
+    "description": "For Haldi, Myra, Grahshanti, Pooja, Mehendi and Baby Shower functions. The bridal package lists hairstyling, hair extensions, saree or dupatta draping, eyelashes, coloured lenses, regular nail paint, fresh flower decoration and photography. Hair accessories are available against a deposit.",
+    "published": true,
+    "variants": [
+      { "slug": "hd", "label": "HD", "price": { "amount": "18500", "currency": "INR" } },
+      { "slug": "airbrush", "label": "Airbrush", "price": { "amount": "23500", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "bridal-sangeet-engagement-cocktail",
+    "name": "Bridal Makeup for Sangeet, Engagement or Cocktail",
+    "category": "bridal",
+    "description": "Bridal makeup for Sangeet, engagement and cocktail functions. The bridal package lists hairstyling, hair extensions, saree or dupatta draping, eyelashes, coloured lenses, regular nail paint, fresh flower decoration and photography. Hair accessories are available against a deposit.",
+    "published": true,
+    "variants": [
+      { "slug": "hd", "label": "HD", "price": { "amount": "22500", "currency": "INR" } },
+      { "slug": "airbrush", "label": "Airbrush", "price": { "amount": "27500", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "bridal-wedding-reception",
+    "name": "Bridal Makeup for Wedding or Reception",
+    "category": "bridal",
+    "description": "Bridal makeup for a wedding or reception. The bridal package lists hairstyling, hair extensions, saree or dupatta draping, eyelashes, coloured lenses, regular nail paint, fresh flower decoration and photography. Hair accessories are available against a deposit.",
+    "published": true,
+    "variants": [
+      { "slug": "hd", "label": "HD", "price": { "amount": "28500", "currency": "INR" } },
+      { "slug": "airbrush", "label": "Airbrush", "price": { "amount": "35000", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "side-bride-all-functions",
+    "name": "Side Bride Makeup for All Functions",
+    "category": "side-bride",
+    "description": "The side-bride package for all functions. The package lists hairstyling, hair extensions, saree or dupatta draping, eyelashes, coloured lenses, regular nail paint, fresh flower decoration and photography. Hair accessories are available against a deposit.",
+    "published": true,
+    "variants": [
+      { "slug": "hd", "label": "HD", "price": { "amount": "15000", "currency": "INR" } },
+      { "slug": "airbrush", "label": "Airbrush", "price": { "amount": "20000", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "side-bride-kids-under-12",
+    "name": "Side Bride Makeup for Children Under 12",
+    "category": "side-bride",
+    "description": "The HD children's option for guests under 12, listed under the Side Bride package.",
+    "published": true,
+    "variants": [
+      { "slug": "hd", "label": "HD", "price": { "amount": "8000", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "pre-bride-package",
+    "name": "Pre-Bride Package",
+    "category": "pre-bride",
+    "description": "Pre-wedding treatments for brides, with Basic and Premium options. The listed treatment breakdown belongs to the selected package.",
+    "published": true,
+    "variants": [
+      {
+        "slug": "basic", "label": "Basic", "price": { "amount": "23400", "currency": "INR" },
+        "breakdown": [
+          { "label": "Threading", "amount": "350" },
+          { "label": "Face De-tan", "amount": "1200" },
+          { "label": "Manicure", "amount": "2300" },
+          { "label": "Pedicure", "amount": "2500" },
+          { "label": "Facial", "amount": "4500" },
+          { "label": "Waxing", "amount": "4550" },
+          { "label": "Body Polishing", "amount": "8000" }
+        ]
+      },
+      {
+        "slug": "premium", "label": "Premium", "price": { "amount": "39800", "currency": "INR" },
+        "breakdown": [
+          { "label": "Threading & Face Wax", "amount": "800" },
+          { "label": "Face De-tan", "amount": "1200" },
+          { "label": "Manicure", "amount": "3300" },
+          { "label": "Pedicure", "amount": "3500" },
+          { "label": "Body De-tan", "amount": "5000" },
+          { "label": "Facial", "amount": "8000" },
+          { "label": "Waxing", "amount": "8000" },
+          { "label": "Body Polishing", "amount": "10000" }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "groom-package",
+    "name": "Groom Package",
+    "category": "groom",
+    "description": "Groom styling and makeup with a choice of artist tier. The package lists hair wash, hairstyling, makeup, beard setting, cleanup, draping and photography.",
+    "published": true,
+    "variants": [
+      { "slug": "yoyo-sir", "label": "YOYO Sir", "price": { "amount": "40000", "currency": "INR" } },
+      { "slug": "top-artist", "label": "Top Artist", "price": { "amount": "25000", "currency": "INR" } },
+      { "slug": "senior-artist", "label": "Senior Artist", "price": { "amount": "15000", "currency": "INR" } }
+    ]
+  },
+  {
+    "slug": "pre-groom-package",
+    "name": "Pre-Groom Package",
+    "category": "pre-groom",
+    "description": "Pre-wedding grooming treatments, with Basic and Premium options. The listed treatment breakdown belongs to the selected package.",
+    "published": true,
+    "variants": [
+      {
+        "slug": "basic", "label": "Basic", "price": { "amount": "17600", "currency": "INR" },
+        "breakdown": [
+          { "label": "Threading", "amount": "350" },
+          { "label": "Beard", "amount": "800" },
+          { "label": "Face De-tan", "amount": "1000" },
+          { "label": "Haircut with Senior Stylist", "amount": "1600" },
+          { "label": "Manicure", "amount": "2300" },
+          { "label": "Pedicure", "amount": "2500" },
+          { "label": "Facial", "amount": "4500" },
+          { "label": "Waxing", "amount": "4550" }
+        ]
+      },
+      {
+        "slug": "premium", "label": "Premium", "price": { "amount": "29100", "currency": "INR" },
+        "breakdown": [
+          { "label": "Beard", "amount": "1000" },
+          { "label": "Threading & Face Wax", "amount": "800" },
+          { "label": "Haircut with Top Stylist", "amount": "2500" },
+          { "label": "Face + Neck De-tan", "amount": "2000" },
+          { "label": "Manicure", "amount": "3300" },
+          { "label": "Pedicure", "amount": "3500" },
+          { "label": "Waxing", "amount": "8000" },
+          { "label": "Facial", "amount": "8000" }
+        ]
+      }
+    ]
+  }
+]
